@@ -17,7 +17,7 @@ import express from 'express';
 import { GoogleGenAI } from '@google/genai';
 import { NumberingStyle, OptionArrangement } from '../types.js';
 import type { FigureMode } from '../types.js';
-import { MCQ_PAGE_COVERAGE, MCQ_SHARED_CONTEXT, MCQ_BILINGUAL_LINES, mcqFigureInstruction, CONTENT_FIGURE_INSTRUCTION, SVG_FIGURE_INSTRUCTION } from '../services/figurePrompt.js';
+import { MCQ_PAGE_COVERAGE, MCQ_SHARED_CONTEXT, MCQ_BILINGUAL_LINES, MCQ_PAGE_FURNITURE, mcqFigureInstruction, CONTENT_FIGURE_INSTRUCTION, SVG_FIGURE_INSTRUCTION } from '../services/figurePrompt.js';
 import { MASTER_FIELD_PROMPT_RULES, MASTER_FIELD_JSON_EXAMPLE } from '../services/masterQuestionBank.js';
 import fs from 'fs';
 import path from 'path';
@@ -2170,9 +2170,15 @@ Output ONLY valid JSON:
     const rawJson = await runAIAction(executeSolve, userKey, undefined, req.body.geminiModel ? 'gemini' : req.body.claudeModel ? 'claude' : undefined);
 
     const parsed = safeParseAiJsonObject(rawJson);
+    const solutionHi = stripServerSolutionPrefix(cleanServerMocktestText(parsed.solution_hi || ''));
+    const solutionEn = stripServerSolutionPrefix(cleanServerMocktestText(parsed.solution_en || ''));
+    // Never answer 200 with nothing: the app would keep the placeholder and think a solution was written.
+    if (!solutionHi.trim() && !solutionEn.trim()) {
+      return res.status(502).json({ error: 'The AI returned no solution for this question. Try again.' });
+    }
     res.json({
-      solution_hi: stripServerSolutionPrefix(cleanServerMocktestText(parsed.solution_hi || '')),
-      solution_en: stripServerSolutionPrefix(cleanServerMocktestText(parsed.solution_en || '')),
+      solution_hi: solutionHi,
+      solution_en: solutionEn,
       difficulty_level: parsed.difficulty_level || 'medium'
     });
   } catch (error: any) {
@@ -2486,6 +2492,7 @@ ${HTML_LATEX_FORMAT_RULES}
    - For Hindi Language tests (हिंदी गद्यांश, व्याकरण आदि): DO NOT translate into English! Both "question_hi" and "question_en" (and options) MUST contain ONLY the original Hindi text.
    - For other general subjects (Maths, Reasoning, Science, GS): provide Hindi in _hi and English in _en.
    - ${MCQ_BILINGUAL_LINES}
+   - ${MCQ_PAGE_FURNITURE}
 4. Comprehensive Solutions: Provide a detailed, step-by-step pedagogical solution (given data, LaTeX formula $...$, complete intermediate calculation or factual background) so any level of student can understand easily. NEVER write "Option A is correct" (options shuffle dynamically).
 5. Answer: Correct option single letter ("A", "B", "C", or "D").
 6. READING COMPREHENSION / PASSAGE SETS (CRITICAL):

@@ -88,8 +88,10 @@ import {
   generateSimilarBatchFromItems,
   buildMasterBankRows,
   serializeMasterBankCsv,
-  downloadMasterBankCsv
+  downloadMasterBankCsv,
+  hasPlaceholderSolution
 } from '../services/mocktestService';
+import { fillMissingSolutions, isSolutionFailureNote, needsDeepSolution, solutionFailureNote } from '../services/solutionFill';
 import { masterSourceResolver, type MasterContext } from '../services/masterQuestionBank';
 import { pagesForScope, primaryRun, replacedByRun, summarizeRun, type RunScope } from '../services/extractionRunPlan';
 import { MasterFieldsPanel } from './MasterFieldsPanel';
@@ -988,24 +990,21 @@ Rules:
       const { completeItems: lastComplete, pendingItems } = separateCompleteAndPendingItems(byPage.get(last.id)!, isLastBatch);
       console.log(`[Batch Engine] ${label}: ${freshPageItems.length} items, ${pendingItems.length} pending on Page ${last.pageNumber}.`);
 
-      const solveDeep = async (items: MockTestMcqItem[]): Promise<MockTestMcqItem[]> => {
+      // A few calls at a time, each tried twice; a failure is reported on the page instead of silently leaving "28".
+      const solveNotes = new Map<string, string>();
+      const solveDeep = async (items: MockTestMcqItem[], pageId: string): Promise<MockTestMcqItem[]> => {
         if (!autoDeepSolveAll || items.length === 0) return items;
         setLiveStatusText(`[${label}] Deep-researching solutions for ${items.length} MCQs...`);
-        return Promise.all(items.map(async item => {
-          if (abortController.signal.aborted) return item;
-          if (item.solution_hi && item.solution_hi.length > 35 && item.solution_en && item.solution_en.length > 35) return item;
-          try {
-            const solRes = await solveWithRunModel(item);
-            return { ...item, solution_hi: solRes.solution_hi || item.solution_hi, solution_en: solRes.solution_en || item.solution_en, difficulty_level: solRes.difficulty_level || item.difficulty_level };
-          } catch (e) {
-            console.warn(`Deep research failed for Q#${item.question_r}:`, e);
-            return item;
-          }
-        }));
+        const filled = await fillMissingSolutions(items, solveWithRunModel, { needs: needsDeepSolution, signal: abortController.signal });
+        if (filled.failed > 0) {
+          console.warn(`${label}: ${filled.failed} solution(s) failed: ${filled.error}`);
+          solveNotes.set(pageId, solutionFailureNote(filled.failed, filled.error));
+        }
+        return filled.items;
       };
       const finalByPage = new Map<string, MockTestMcqItem[]>();
       for (const p of batch) {
-        const items = p.id === last.id ? [...(await solveDeep(lastComplete)), ...pendingItems] : await solveDeep(byPage.get(p.id)!);
+        const items = p.id === last.id ? [...(await solveDeep(lastComplete, p.id)), ...pendingItems] : await solveDeep(byPage.get(p.id)!, p.id);
         finalByPage.set(p.id, items);
       }
       if (abortController.signal.aborted) throw new DOMException('Extraction stopped by user.', 'AbortError');
@@ -1016,7 +1015,7 @@ Rules:
           status: 'ready' as const,
           mcqCount: finalByPage.get(p.id)!.length,
           items: finalByPage.get(p.id)!,
-          errorMessage: (p.id === last.id && pendingItems.length > 0 && !isLastBatch) ? `Question continues on Page ${last.pageNumber + 1}` : undefined
+          errorMessage: (p.id === last.id && pendingItems.length > 0 && !isLastBatch) ? `Question continues on Page ${last.pageNumber + 1}` : solveNotes.get(p.id)
         } : p);
         const formattedMcqs = nextPages.flatMap(p => p.items || []).map((it, idx) => ({ ...it, question_r: idx + 1 }));
         setExtractedMcqs(formattedMcqs);
@@ -1284,6 +1283,7 @@ Rules:
 
       // 4. If One-Shot Auto-Fill All Fields is enabled, perform deep research pass on complete items
       let finalComplete = completeItems;
+      let solveNote: string | undefined;
       if (autoDeepSolveAll && finalComplete.length > 0) {
         setLiveStatusText(`[Page ${page.pageNumber}] Deep-researching solutions for ${finalComplete.length} MCQs...`);
         setPages(prev => prev.map(p => p.id === page.id ? {
@@ -1291,28 +1291,13 @@ Rules:
           errorMessage: `Deep-researching solutions (${finalComplete.length} MCQs)...`
         } : p));
 
-        finalComplete = await Promise.all(
-          finalComplete.map(async (item) => {
-            if (abortController.signal.aborted) {
-              return item;
-            }
-            if (item.solution_hi && item.solution_hi.length > 35 && item.solution_en && item.solution_en.length > 35) {
-              return item;
-            }
-            try {
-              const solRes = await solveWithRunModel(item);
-              return {
-                ...item,
-                solution_hi: solRes.solution_hi || item.solution_hi,
-                solution_en: solRes.solution_en || item.solution_en,
-                difficulty_level: solRes.difficulty_level || item.difficulty_level
-              };
-            } catch (e) {
-              console.warn(`Deep research failed for Q#${item.question_r}:`, e);
-              return item;
-            }
-          })
-        );
+        // A few calls at a time, each tried twice; a failure is reported on the page instead of silently leaving "28".
+        const filled = await fillMissingSolutions(finalComplete, solveWithRunModel, { needs: needsDeepSolution, signal: abortController.signal });
+        finalComplete = filled.items;
+        if (filled.failed > 0) {
+          console.warn(`Page ${page.pageNumber}: ${filled.failed} solution(s) failed: ${filled.error}`);
+          solveNote = solutionFailureNote(filled.failed, filled.error);
+        }
       }
 
       if (abortController.signal.aborted) {
@@ -1334,7 +1319,7 @@ Rules:
           ...p,
           status: 'ready' as const,
           mcqCount: allPageItems.length,
-          errorMessage: pendingItems.length > 0 && !isLastPage ? `Question continues on Page ${page.pageNumber + 1}` : undefined,
+          errorMessage: pendingItems.length > 0 && !isLastPage ? `Question continues on Page ${page.pageNumber + 1}` : solveNote,
           items: allPageItems
         } : p);
 
@@ -2064,31 +2049,29 @@ Rules:
 
   // Auto-Solve Deep Solutions for all items lacking solutions
   const handleAutoSolveAll = async () => {
-    const unsolved = extractedMcqs.filter(i => !i.solution_hi || !i.solution_en);
+    // A solution that is only the answer ("28") or the generic "correct option is B" is not a solution: the card
+    // says "Placeholder/Generic Solution" for it, so it counts as missing here too.
+    const unsolved = extractedMcqs.filter(hasPlaceholderSolution);
     if (unsolved.length === 0) {
       alert('All questions already have detailed step-by-step solutions!');
       return;
     }
 
     setIsSolvingAll(true);
+    setLiveStatusText(`Writing solutions for ${unsolved.length} question(s)...`);
     try {
-      for (let i = 0; i < extractedMcqs.length; i++) {
-        const item = extractedMcqs[i];
-        if (item.solution_hi && item.solution_en) continue;
-
-        setSolvingId(item.id);
-        try {
-          const res = await solveWithRunModel(item);
-          updateItem(item.id, {
-            solution_hi: res.solution_hi || item.solution_hi,
-            solution_en: res.solution_en || item.solution_en,
-            difficulty_level: res.difficulty_level || item.difficulty_level
-          });
-        } catch (e) {
-          console.warn(`Could not solve Q#${item.question_r}:`, e);
-        }
-        await new Promise(r => setTimeout(r, 400));
-      }
+      const filled = await fillMissingSolutions(extractedMcqs, solveWithRunModel, {
+        needs: hasPlaceholderSolution,
+        onSolved: (before, after) => updateItem(before.id, {
+          solution_hi: after.solution_hi,
+          solution_en: after.solution_en,
+          difficulty_level: after.difficulty_level
+        }),
+        onProgress: (done, total) => setLiveStatusText(`Writing solutions: ${done}/${total} done...`),
+      });
+      setLiveStatusText(filled.failed > 0
+        ? `${filled.solved} solution(s) written, ${filled.failed} failed (${filled.error}). Press Auto-solve all again to retry.`
+        : `✓ ${filled.solved} solution(s) written.`);
     } finally {
       setIsSolvingAll(false);
       setSolvingId(null);
@@ -2176,6 +2159,14 @@ Rules:
   // What the Run button should offer for the current state of the page queue.
   const runSummary = React.useMemo(() => summarizeRun(pages), [pages]);
   const runMain = primaryRun(runSummary);
+
+  // The "solutions could not be written" note of a page goes away once its questions have real solutions
+  // (after Auto-solve all, a single Auto-fill, or typing one in).
+  useEffect(() => {
+    const solved = (p: PageQueueItem) => p.status === 'ready' && isSolutionFailureNote(p.errorMessage) && !(p.items || []).some(hasPlaceholderSolution);
+    if (!pages.some(solved)) return;
+    setPages(prev => prev.map(p => solved(p) ? { ...p, errorMessage: undefined } : p));
+  }, [pages]);
   const buildMasterRows = () => buildMasterBankRows(extractedMcqs, masterContext, masterSourceFor);
 
   const handleDownloadMasterCsv = () => {
@@ -3796,6 +3787,11 @@ Explanation: The Indian National Congress was founded in December 1885 at Bombay
                           )}
                         </div>
                       </div>
+
+                      {/* A finished page can still carry a note: a question that continues, or solutions that could not be written */}
+                      {page.status === 'ready' && page.errorMessage && (
+                        <p role="status" className="text-xs leading-snug text-amber-300">{page.errorMessage}</p>
+                      )}
 
                       {/* Page preview (image or text / DOCX section) */}
                       {page.imageUrl ? (

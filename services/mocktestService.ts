@@ -1,5 +1,6 @@
-import { MCQ_PAGE_COVERAGE, MCQ_SHARED_CONTEXT, MCQ_BILINGUAL_LINES } from './figurePrompt';
+import { MCQ_PAGE_COVERAGE, MCQ_SHARED_CONTEXT, MCQ_BILINGUAL_LINES, MCQ_PAGE_FURNITURE } from './figurePrompt';
 import { fixBilingualOptions } from './bilingualOptions';
+import { stripPageArtifacts } from './pageArtifacts';
 import { directModelFields, type DirectModel } from './claudeModels';
 import { readMcqFigures } from './mcqFigures';
 import { MockTestMcqItem, QuestionType, DifficultyLevel, ExtractedElement } from '../types';
@@ -778,8 +779,9 @@ export function autoRecoverItemOptionsFromStem(item: MockTestMcqItem): MockTestM
  */
 export function cleanMockTestItem(item: MockTestMcqItem): MockTestMcqItem {
   // First, auto-recover trailing options from stem if options are blank:
-  // Then split "English / Hindi" option lines the AI copied whole into one language, and drop "(a)" labels.
-  const recovered = fixBilingualOptions(autoRecoverItemOptionsFromStem(item));
+  // Then drop page furniture the AI copied (a lone "/" after an option, the "Ans" label after a question), split
+  // "English / Hindi" option lines it copied whole into one language, and drop "(a)" labels.
+  const recovered = fixBilingualOptions(stripPageArtifacts(autoRecoverItemOptionsFromStem(item)));
 
   const qHi = ensureHtmlParagraph(cleanMocktestText(recovered.question_hi));
   const qEn = ensureHtmlParagraph(cleanMocktestText(recovered.question_en));
@@ -1907,6 +1909,7 @@ ${HTML_LATEX_FORMAT_RULES}
    - For Hindi Language tests (हिंदी गद्यांश, व्याकरण, मुहावरे आदि): DO NOT translate into English! Both question_hi and question_en (and their options) MUST contain ONLY the original Hindi text.
    - For other general subjects (Maths, Reasoning, Science, GS): provide Hindi (_hi) and English (_en). If document has only one, translate the counterpart.
    - ${MCQ_BILINGUAL_LINES}
+   - ${MCQ_PAGE_FURNITURE}
 4. COMPREHENSIVE SOLUTION: Provide an in-depth, step-by-step pedagogical explanation (given data, LaTeX formula $...$, complete step-by-step calculations without skipping steps, or thorough factual background) so any level of student can understand easily. Do NOT start with 'हल:' or 'Solution:' and NEVER mention option letters ("Option A is correct").
 5. NO EXAM BOILERPLATE: Strip exam dates, shifts, and book publisher watermarks.
 6. READING COMPREHENSION / PASSAGE SETS (CRITICAL):
@@ -1928,9 +1931,26 @@ Respond ONLY with the JSON array inside \`\`\`json ... \`\`\`.`;
 }
 
 /**
+ * True when the question has no real solution yet: none at all, a very short one (often just the answer, such as "28"
+ * copied from the correct option) or the generic "correct option is B". The screen marks these "Placeholder/Generic Solution".
+ */
+export function hasPlaceholderSolution(item: MockTestMcqItem): boolean {
+  return detectItemFieldIssues(item).hasDummySolution;
+}
+
+/**
  * Call the AI service to generate rich, step-by-step Hindi & English solutions for a single MCQ item.
+ * An empty answer is an error: it must never be mistaken for a written solution.
  */
 export async function generateDeepSolutionForItem(
+  item: MockTestMcqItem, claudeModel?: DirectModel, directOnly = false
+): Promise<{ solution_hi: string; solution_en: string; difficulty_level?: DifficultyLevel }> {
+  const solution = await requestDeepSolution(item, claudeModel, directOnly);
+  if (!solution.solution_hi.trim() && !solution.solution_en.trim()) throw new Error('The AI returned an empty solution.');
+  return solution;
+}
+
+async function requestDeepSolution(
   item: MockTestMcqItem, claudeModel?: DirectModel, directOnly = false
 ): Promise<{ solution_hi: string; solution_en: string; difficulty_level?: DifficultyLevel }> {
   const settings = await getAiSettings();
@@ -2759,6 +2779,7 @@ ${HTML_LATEX_FORMAT_RULES}
    - For Hindi Language tests (हिंदी गद्यांश, व्याकरण आदि): DO NOT translate into English! Both "question_hi" and "question_en" (and their options) MUST contain ONLY the original Hindi text.
    - For other general subjects (Maths, Reasoning, Science, GS): provide Hindi in _hi and English in _en.
    - ${MCQ_BILINGUAL_LINES}
+   - ${MCQ_PAGE_FURNITURE}
 4. Comprehensive Solutions: Provide an in-depth, step-by-step pedagogical solution (given data, LaTeX formula $...$, complete step-by-step calculations without skipping steps, or thorough factual background) so any level of student can understand easily. Do NOT start with 'हल:' or 'Solution:' and NEVER mention option letters ("Option A is correct").
 5. Correct Answer: Single letter "A", "B", "C", or "D".
 ${MCQ_SHARED_CONTEXT}
