@@ -6,6 +6,7 @@ import { ClaudeModelSelect } from './ClaudeModelSelect';
 import { directModelLabel } from '../services/claudeModels';
 import { McqFigureReview } from './McqFigureReview';
 import { QuestionFigureActions } from './QuestionFigureActions';
+import { createLimiter, createSvgFromCrop } from '../services/figureSvg';
 import { mcqFigureInstruction } from '../services/figurePrompt';
 import { resolveMcqFigure } from '../services/mcqFigures';
 import { useMcqSettings } from '../services/converterSettings';
@@ -345,10 +346,19 @@ export const MocktestExtractor: React.FC<MocktestExtractorProps> = ({ uid, initi
   const [selectedTargetQuestionId, setSelectedTargetQuestionId] = useState<string>('');
   const [selectedTargetField, setSelectedTargetField] = useState<FigureTargetField>('question');
 
-  const handleQuickCropForQuestion = (item: MockTestMcqItem, field: FigureTargetField = 'question') => {
+  // Whether the Multi-Crop tool opens with new crops as SVG ("Create SVG" under a question).
+  const [cropAsSvg, setCropAsSvg] = useState(false);
+  // SVGs are made while the teacher keeps cropping: one at a time through the browser bridge, three through the API.
+  const svgLimiter = React.useMemo(() => createLimiter(aiEngine === 'bridge' ? 1 : 3), [aiEngine]);
+  const createSvgForCrop = React.useCallback((png: string, signal: AbortSignal) => svgLimiter(() => signal.aborted
+    ? Promise.reject(new DOMException('Stopped.', 'AbortError'))
+    : createSvgFromCrop(png, { engine: aiEngine, provider: selectedProvider, model: claudeModel, signal })),
+  [svgLimiter, aiEngine, selectedProvider, claudeModel]);
+  const handleQuickCropForQuestion = (item: MockTestMcqItem, field: FigureTargetField = 'question', asSvg = false) => {
     const targetPageNum = item.pageNumber || parseInt(String(item.source_pages || '1'), 10) || 1;
-    const targetIdx = pages.findIndex(p => p.pageNumber === targetPageNum);
+    const targetIdx = pages.findIndex(p => p.id === item.pageId || p.pageNumber === targetPageNum);
     const validIdx = targetIdx !== -1 ? targetIdx : (zoomPageIndex !== null ? zoomPageIndex : 0);
+    setCropAsSvg(asSvg);
     setZoomPageIndex(validIdx);
     setIsFigureCropMode(true);
     setSelectedTargetQuestionId(item.id);
@@ -4566,16 +4576,8 @@ Explanation: The Indian National Congress was founded in December 1885 at Bombay
                                   </div>
                                 )}
 
-                                <QuestionFigureActions image={page.imageUrl} engine={aiEngine} provider={selectedProvider} model={claudeModel}
-                                  hasPassageGroup={!!item.passageGroupId}
-                                  attach={async (png, svg, shared) => {
-                                    const file = await uploadFigureImage({ imageData: png, svg, questionNumber: item.question_r, targetField: 'question', setName });
-                                    const figure = { id: 'manual-question', target: 'question', type: 'image', content: 'Question figure' } as const;
-                                    attachFigureToQuestions(question => {
-                                      const matches = shared && item.passageGroupId ? question.passageGroupId === item.passageGroupId : question.id === item.id;
-                                      return matches ? { ...question, ...resolveMcqFigure(question, figure, file.url) } : question;
-                                    });
-                                  }} />
+                                <QuestionFigureActions image={page.imageUrl}
+                                  open={mode => handleQuickCropForQuestion(item, 'question', mode === 'svg')} />
                                 {item.figures?.map(figure => <McqFigureReview key={figure.id} figure={figure}
                                   image={figure.sourcePage ? pages.find(p => p.pageNumber === figure.sourcePage)?.imageUrl : page.imageUrl}
                                   mode={figure.svg || figureMode === 'svg' ? 'svg' : 'crop'}
@@ -5389,9 +5391,12 @@ Explanation: The Indian National Congress was founded in December 1885 at Bombay
         initialTargetQuestionId={selectedTargetQuestionId}
         initialTargetField={selectedTargetField}
         initialCropMode={isFigureCropMode}
+        initialSvg={cropAsSvg}
+        createSvg={createSvgForCrop}
         onClose={() => {
           setZoomPageIndex(null);
           setIsFigureCropMode(false);
+          setCropAsSvg(false);
         }}
         onUpdateQuestion={(questionId, updated) => {
           updateItem(questionId, updated);

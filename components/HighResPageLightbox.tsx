@@ -28,6 +28,12 @@ import {
 
 } from '../services/figureStorageService';
 import { MockTestMcqItem } from '../types';
+import type { SvgFigure } from '../services/figureSvg';
+import { applyFigureUploads, figureTargets, type UploadedFigure } from '../services/figureAttach';
+
+/** How a crop's SVG is coming along: started as soon as the crop is marked SVG, so it is usually ready by Save. */
+type SvgState = { status: 'working' } | { status: 'ready'; svg: string; png: string } | { status: 'failed'; error: string };
+type StagedCrop = StagedCropItem & { pageId: string; asSvg: boolean; svgState?: SvgState };
 
 export interface PageLightboxItem {
   id: string;
@@ -48,10 +54,19 @@ export interface HighResPageLightboxProps {
   onClose: () => void;
   onUpdateQuestion: (questionId: string, updated: MockTestMcqItem) => void;
   onPageIndexChange?: (newIndex: number) => void;
+  /** New crops start as SVG (the per-question "Create SVG" button opens the tool this way). */
+  initialSvg?: boolean;
+  /** Turns a crop into an SVG; without it the SVG switch is not shown. */
+  createSvg?: (png: string, signal: AbortSignal) => Promise<SvgFigure>;
 }
 
-export const HighResPageLightbox: React.FC<HighResPageLightboxProps> = ({
-  isOpen,
+// Rendered only while open, so every opening starts fresh and the hooks below always run in the same order.
+export const HighResPageLightbox: React.FC<HighResPageLightboxProps> = props =>
+  !props.isOpen || props.pageIndex === null || !props.pages[props.pageIndex] ? null : <LightboxBody {...props} pageIndex={props.pageIndex} />;
+
+const FIELD_SEQUENCE: FigureTargetField[] = ['question', 'option1', 'option2', 'option3', 'option4', 'solution'];
+
+const LightboxBody: React.FC<HighResPageLightboxProps & { pageIndex: number }> = ({
   pageIndex,
   pages,
   setName,
@@ -61,13 +76,10 @@ export const HighResPageLightbox: React.FC<HighResPageLightboxProps> = ({
   initialCropMode = true,
   onClose,
   onUpdateQuestion,
-  onPageIndexChange
+  onPageIndexChange,
+  initialSvg = false,
+  createSvg,
 }) => {
-  // If closed or invalid page, do not render modal
-  if (!isOpen || pageIndex === null || !pages[pageIndex]) {
-    return null;
-  }
-
   const activePage = pages[pageIndex];
   const canPrev = pageIndex > 0;
   const canNext = pageIndex < pages.length - 1;
@@ -75,10 +87,42 @@ export const HighResPageLightbox: React.FC<HighResPageLightboxProps> = ({
   // Zoom & Tool State
   const [zoomLevel, setZoomLevel] = useState<number>(1);
   const [toolMode, setToolMode] = useState<'crop' | 'pan'>(initialCropMode ? 'crop' : 'pan');
-  const [stagedCrops, setStagedCrops] = useState<StagedCropItem[]>([]);
+  const [stagedCrops, setStagedCrops] = useState<StagedCrop[]>([]);
   const [selectedTargetQuestionId, setSelectedTargetQuestionId] = useState<string>(initialTargetQuestionId || '');
   const [isUploadingFigure, setIsUploadingFigure] = useState<boolean>(false);
   const [figureSuccessToast, setFigureSuccessToast] = useState<string | null>(null);
+  // New crops as image or SVG; the field sequence of new crops starts here (Q after a save).
+  const [newCropsAsSvg, setNewCropsAsSvg] = useState<boolean>(initialSvg && !!createSvg);
+  const [sequenceStart, setSequenceStart] = useState<FigureTargetField>(initialTargetField);
+  const [shareWithGroup, setShareWithGroup] = useState<boolean>(false);
+  const svgJobs = useRef(new Map<string, { controller: AbortController; promise: Promise<SvgFigure> }>());
+  const saveRef = useRef<() => void>(() => {});
+  const savingRef = useRef(false);
+  useEffect(() => () => { svgJobs.current.forEach(job => job.controller.abort()); }, []);
+
+  /** Starts making the SVG of a crop in the background; the panel shows it when ready. */
+  const startSvg = (crop: { id: string; dataUrl: string }) => {
+    if (!createSvg || svgJobs.current.has(crop.id)) return;
+    const controller = new AbortController();
+    const promise = createSvg(crop.dataUrl, controller.signal);
+    svgJobs.current.set(crop.id, { controller, promise });
+    setStagedCrops(prev => prev.map(c => c.id === crop.id ? { ...c, svgState: { status: 'working' } } : c));
+    promise.then(
+      figure => setStagedCrops(prev => prev.map(c => c.id === crop.id ? { ...c, svgState: { status: 'ready', ...figure } } : c)),
+      error => {
+        if (controller.signal.aborted) return;
+        svgJobs.current.delete(crop.id);      // a later switch to SVG tries again
+        setStagedCrops(prev => prev.map(c => c.id === crop.id
+          ? { ...c, svgState: { status: 'failed', error: error instanceof Error ? error.message : 'SVG could not be made.' } } : c));
+      });
+  };
+
+  // This page's questions first (in order), the others after them.
+  const pageQuestions = extractedMcqs
+    .filter(q => q.pageId === activePage.id || q.pageNumber === activePage.pageNumber)
+    .sort((a, b) => (a.question_r || 0) - (b.question_r || 0));
+  const otherQuestions = extractedMcqs.filter(q => !pageQuestions.includes(q));
+  const targetQuestion = extractedMcqs.find(q => q.id === selectedTargetQuestionId);
 
   // Smooth Direct DOM References (Bypasses React Re-renders during Mouse Moves for 60-120fps performance!)
   const panRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -106,21 +150,25 @@ export const HighResPageLightbox: React.FC<HighResPageLightboxProps> = ({
     }
   }, [zoomLevel]);
 
-  // Preselect target question for this page if not already set
+  // Target question: the one the tool was opened for (if it is on this page), otherwise the first question of the page.
+  // Runs on opening and on a page change only, so attaching figures (which changes the questions) never resets it.
+  const openedRef = useRef(false);
   useEffect(() => {
-    if (initialTargetQuestionId) {
+    const onThisPage = extractedMcqs
+      .filter(q => q.pageId === activePage.id || q.pageNumber === activePage.pageNumber)
+      .sort((a, b) => (a.question_r || 0) - (b.question_r || 0));
+    const firstOpen = !openedRef.current;
+    openedRef.current = true;
+    if (firstOpen && initialTargetQuestionId && (!onThisPage.length || onThisPage.some(q => q.id === initialTargetQuestionId))) {
       setSelectedTargetQuestionId(initialTargetQuestionId);
-      return;
-    }
-    const pageQuestions = extractedMcqs.filter(
-      q => q.pageNumber === activePage.pageNumber || q.source_pages == activePage.pageNumber
-    );
-    if (pageQuestions.length > 0) {
-      setSelectedTargetQuestionId(pageQuestions[0].id);
+    } else if (onThisPage.length > 0) {
+      setSelectedTargetQuestionId(onThisPage[0].id);
+      if (!firstOpen) setSequenceStart('question');
     } else if (extractedMcqs.length > 0 && !selectedTargetQuestionId) {
       setSelectedTargetQuestionId(extractedMcqs[0].id);
     }
-  }, [pageIndex, activePage.pageNumber, extractedMcqs, initialTargetQuestionId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pageIndex]);
 
   // Reset pan on page change
   const handlePageSwitch = useCallback((newIdx: number) => {
@@ -271,20 +319,21 @@ export const HighResPageLightbox: React.FC<HighResPageLightboxProps> = ({
     try {
       const croppedUrl = await cropImageRegion(activePage.imageUrl, box);
 
-      // Auto-sequence target field starting from initialTargetField if available
-      const startField = initialTargetField || 'question';
-      const seqFields: FigureTargetField[] = ['question', 'option1', 'option2', 'option3', 'option4', 'solution'];
-      const startIdx = seqFields.indexOf(startField) !== -1 ? seqFields.indexOf(startField) : 0;
-      const nextField = seqFields[(startIdx + stagedCrops.length) % seqFields.length];
+      // Auto-sequence target field: Q, A, B, C, D, Sol in drawing order, from where this question starts
+      const startIdx = Math.max(0, FIELD_SEQUENCE.indexOf(sequenceStart));
+      const nextField = FIELD_SEQUENCE[(startIdx + stagedCrops.length) % FIELD_SEQUENCE.length];
 
-      const newItem: StagedCropItem = {
+      const newItem: StagedCrop = {
         id: `crop_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
         box,
         dataUrl: croppedUrl,
-        targetField: nextField
+        targetField: nextField,
+        pageId: activePage.id,
+        asSvg: newCropsAsSvg,
       };
 
       setStagedCrops(prev => [...prev, newItem]);
+      if (newItem.asSvg) startSvg(newItem);
       activeCropBoxRef.current = null;
     } catch (err) {
       console.error('Failed to crop figure region:', err);
@@ -328,9 +377,21 @@ export const HighResPageLightbox: React.FC<HighResPageLightboxProps> = ({
         return;
       }
 
+      if (!isInput && e.key === 'Enter' && stagedCrops.length > 0) {
+        // Enter saves the staged crops, so a question takes: draw, draw, Enter.
+        e.preventDefault();
+        saveRef.current();
+        return;
+      }
+      if (!isInput && (e.key === 'Backspace' || e.key === 'Delete') && stagedCrops.length > 0) {
+        e.preventDefault();
+        handleRemoveStagedCrop(stagedCrops[stagedCrops.length - 1].id);
+        return;
+      }
+
       if (e.key === 'Escape') {
         if (stagedCrops.length > 0) {
-          setStagedCrops([]);
+          stagedCrops.forEach(crop => handleRemoveStagedCrop(crop.id));
           return;
         }
         onClose();
@@ -368,10 +429,17 @@ export const HighResPageLightbox: React.FC<HighResPageLightboxProps> = ({
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
     };
-  }, [pageIndex, canPrev, canNext, stagedCrops.length, onClose, handlePageSwitch]);
+  }, [pageIndex, canPrev, canNext, stagedCrops, onClose, handlePageSwitch]);
 
-  const handleRemoveStagedCrop = (cropId: string) => {
+  function handleRemoveStagedCrop(cropId: string) {
+    svgJobs.current.get(cropId)?.controller.abort();
+    svgJobs.current.delete(cropId);
     setStagedCrops(prev => prev.filter(c => c.id !== cropId));
+  }
+
+  const handleToggleSvg = (crop: StagedCrop) => {
+    setStagedCrops(prev => prev.map(c => c.id === crop.id ? { ...c, asSvg: !c.asSvg } : c));
+    if (!crop.asSvg) startSvg(crop);
   };
 
   const handleUpdateStagedCropField = (cropId: string, newField: FigureTargetField) => {
@@ -379,10 +447,9 @@ export const HighResPageLightbox: React.FC<HighResPageLightboxProps> = ({
   };
 
   const handleAutoSequenceStagedCrops = () => {
-    const seq: FigureTargetField[] = ['question', 'option1', 'option2', 'option3', 'option4', 'solution'];
     setStagedCrops(prev => prev.map((c, i) => ({
       ...c,
-      targetField: seq[i % seq.length]
+      targetField: FIELD_SEQUENCE[i % FIELD_SEQUENCE.length]
     })));
   };
 
@@ -390,27 +457,31 @@ export const HighResPageLightbox: React.FC<HighResPageLightboxProps> = ({
   const completedUploads = useRef(new Map<string, Awaited<ReturnType<typeof uploadFigureImage>>>());
 
   const handleSaveAndAttachAllFigures = async () => {
-    if (stagedCrops.length === 0 || !selectedTargetQuestionId) return;
+    // A ref, not state: two quick Enters arrive before React re-renders, and must not upload everything twice.
+    if (stagedCrops.length === 0 || !selectedTargetQuestionId || savingRef.current) return;
+    savingRef.current = true;
     setIsUploadingFigure(true);
     try {
-      const targetQuestion = extractedMcqs.find(q => q.id === selectedTargetQuestionId);
       const qNum = targetQuestion ? targetQuestion.question_r : '';
+      let svgFallbacks = 0;
 
-      // Parallel uploads
-      const uploadPromises = stagedCrops.map(async (crop) => {
-        const res = completedUploads.current.get(crop.id) || await uploadFigureImage({
-          imageData: crop.dataUrl,
-          questionNumber: qNum,
-          targetField: crop.targetField,
-          setName,
+      // All crops upload in parallel. An SVG crop waits for its SVG (usually already made); if that failed, the
+      // cropped image is attached instead, so one bad SVG never blocks the rest.
+      const uploadPromises = stagedCrops.map(async (crop): Promise<UploadedFigure> => {
+        let imageData = crop.dataUrl;
+        let svg: string | undefined;
+        if (crop.asSvg) {
+          try {
+            const figure = await svgJobs.current.get(crop.id)?.promise;
+            if (figure) { imageData = figure.png; svg = figure.svg; } else svgFallbacks++;
+          } catch { svgFallbacks++; }
+        }
+        const key = `${crop.id}:${crop.targetField}:${svg ? 'svg' : 'image'}`;
+        const res = completedUploads.current.get(key) || await uploadFigureImage({
+          imageData, svg, questionNumber: qNum, targetField: crop.targetField, setName,
         });
-        completedUploads.current.set(crop.id, res);
-        return {
-          cropId: crop.id,
-          targetField: crop.targetField,
-          url: res.url,
-          storageProvider: res.storageProvider
-        };
+        completedUploads.current.set(key, res);
+        return { targetField: crop.targetField, url: res.url, storageProvider: res.storageProvider, svg: !!svg };
       });
 
       const results = await Promise.allSettled(uploadPromises);
@@ -419,64 +490,30 @@ export const HighResPageLightbox: React.FC<HighResPageLightboxProps> = ({
         return result.value;
       });
 
-      if (targetQuestion) {
-        const updated = { ...targetQuestion };
-        const attachedUrls: string[] = [];
+      const targets = figureTargets(extractedMcqs, selectedTargetQuestionId, uploadedResults, shareWithGroup);
+      for (const { question, uploads } of targets) onUpdateQuestion(question.id, applyFigureUploads(question, uploads));
 
-        for (const res of uploadedResults) {
-          const imgUrl = res.url;
-          attachedUrls.push(imgUrl);
-          const optLetter = res.targetField.startsWith('option')
-            ? String.fromCharCode(64 + parseInt(res.targetField.replace('option', ''), 10))
-            : undefined;
-          const imgTag = res.targetField.startsWith('option')
-            ? buildOptionFigureTag(imgUrl, optLetter)
-            : buildQuestionFigureTag(imgUrl, `${qNum} ${res.targetField}`);
+      // Stay open and move on to the next question of this page: cropping a whole page is draw, draw, Enter, repeat.
+      const position = pageQuestions.findIndex(q => q.id === selectedTargetQuestionId);
+      const next = position >= 0 ? pageQuestions[position + 1] : undefined;
+      const sharedNote = targets.length > 1 ? ` and ${targets.length - 1} more question(s) of its group` : '';
+      const svgNote = svgFallbacks ? ` (${svgFallbacks} SVG could not be made: the cropped image was used)` : '';
+      setFigureSuccessToast(`✓ Attached ${uploadedResults.length} figure(s) to Q.${qNum}${sharedNote}${svgNote}.${next ? ` Next: Q.${next.question_r}` : ''}`);
+      setTimeout(() => setFigureSuccessToast(null), svgFallbacks ? 7000 : 4000);
 
-          if (res.targetField === 'question') {
-            updated.question_hi = updated.question_hi ? `${updated.question_hi}\n${imgTag}` : imgTag;
-            updated.question_en = updated.question_en ? `${updated.question_en}\n${imgTag}` : imgTag;
-          } else if (res.targetField === 'solution') {
-            updated.solution_hi = updated.solution_hi ? `${updated.solution_hi}\n${imgTag}` : imgTag;
-            updated.solution_en = updated.solution_en ? `${updated.solution_en}\n${imgTag}` : imgTag;
-          } else if (res.targetField === 'option1') {
-            updated.option1_hi = imgTag;
-            updated.option1_en = imgTag;
-          } else if (res.targetField === 'option2') {
-            updated.option2_hi = imgTag;
-            updated.option2_en = imgTag;
-          } else if (res.targetField === 'option3') {
-            updated.option3_hi = imgTag;
-            updated.option3_en = imgTag;
-          } else if (res.targetField === 'option4') {
-            updated.option4_hi = imgTag;
-            updated.option4_en = imgTag;
-          } else if (res.targetField === 'option5') {
-            updated.option5_hi = imgTag;
-            updated.option5_en = imgTag;
-          }
-        }
-
-        const existingHash = updated.hash_figure ? updated.hash_figure.split(',').map(s => s.trim()) : [];
-        const combined = Array.from(new Set([...existingHash, ...attachedUrls])).filter(Boolean).join(', ');
-        updated.hash_figure = combined;
-        updated.figure_notes = `Attached ${uploadedResults.length} figure(s) (${uploadedResults.map(r => `${r.targetField}@${r.storageProvider}`).join(', ')})`;
-
-        onUpdateQuestion(selectedTargetQuestionId, updated);
-      }
-
-      setFigureSuccessToast(`✓ Successfully attached ${uploadedResults.length} figure(s) to Q.${qNum}!`);
-      setTimeout(() => setFigureSuccessToast(null), 4000);
-
-      // Reset staged crops and close modal
+      stagedCrops.forEach(crop => svgJobs.current.delete(crop.id));
       setStagedCrops([]);
-      onClose();
+      setShareWithGroup(false);
+      setSequenceStart('question');
+      if (next) setSelectedTargetQuestionId(next.id);
     } catch (err: any) {
       alert(`Failed to save figures: ${err?.message || err}`);
     } finally {
+      savingRef.current = false;
       setIsUploadingFigure(false);
     }
   };
+  saveRef.current = () => { void handleSaveAndAttachAllFigures(); };
 
   return (
     <div
@@ -615,6 +652,26 @@ export const HighResPageLightbox: React.FC<HighResPageLightboxProps> = ({
             <span>✂ Multi-Crop {stagedCrops.length > 0 ? `(${stagedCrops.length})` : ''}</span>
           </button>
 
+          {/* What new crops become: the cropped image, or a clean SVG made by the AI */}
+          {createSvg && (
+            <div className="flex items-center gap-0.5 p-0.5 rounded-xl bg-white/[0.06] border border-white/[0.15]" role="group" aria-label="New crops as">
+              {([[false, 'Image'], [true, 'SVG']] as const).map(([svg, label]) => (
+                <button
+                  key={label}
+                  type="button"
+                  aria-pressed={newCropsAsSvg === svg}
+                  onClick={() => setNewCropsAsSvg(svg)}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
+                    newCropsAsSvg === svg ? 'bg-surface-3 text-ink shadow-[inset_0_0_0_1px_rgb(255_255_255/0.14)]' : 'text-slate-300 hover:text-white'
+                  }`}
+                  title={svg ? 'New crops are redrawn as clean SVG by the AI (starts at once, in the background)' : 'New crops are attached as the cropped image'}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+
           <button
             type="button"
             onClick={onClose}
@@ -642,7 +699,7 @@ export const HighResPageLightbox: React.FC<HighResPageLightboxProps> = ({
           <div className="absolute top-4 left-1/2 -translate-x-1/2 z-30 px-3.5 py-1.5 rounded-full bg-black/85 border border-accent/60 text-orange-200 text-xs font-semibold shadow-2xl backdrop-blur flex items-center gap-2 pointer-events-none">
             <span className="w-2 h-2 rounded-full bg-accent animate-ping" />
             <span>
-              Click & drag across figures to multi-crop • <b>Right-click or Space</b> to drag move • Staged: <b className="text-amber-300">{stagedCrops.length}</b>
+              Drag across each figure • <b>Enter</b> saves • <b>Backspace</b> removes the last • <b>Right-click or Space</b> to move • Staged: <b className="text-amber-300">{stagedCrops.length}</b>
             </span>
           </div>
         )}
@@ -704,11 +761,13 @@ export const HighResPageLightbox: React.FC<HighResPageLightboxProps> = ({
 
           {/* Staged Crops Overlays on the Page with Badges and Remove Buttons */}
           {stagedCrops.map((crop, idx) => {
-            const badgeLabel = crop.targetField === 'question'
+            // A crop belongs to the page it was drawn on; other pages do not show it.
+            if (crop.pageId !== activePage.id) return null;
+            const badgeLabel = (crop.targetField === 'question'
               ? 'Q'
               : crop.targetField === 'solution'
               ? 'Sol'
-              : crop.targetField.replace('option', 'Opt ');
+              : crop.targetField.replace('option', 'Opt ')) + (crop.asSvg ? ' · SVG' : '');
 
             return (
               <div
@@ -776,7 +835,7 @@ export const HighResPageLightbox: React.FC<HighResPageLightboxProps> = ({
               </div>
               <button
                 type="button"
-                onClick={() => setStagedCrops([])}
+                onClick={() => stagedCrops.forEach(crop => handleRemoveStagedCrop(crop.id))}
                 className="p-1 text-slate-400 hover:text-rose-400 text-[11px] font-bold flex items-center gap-1 hover:bg-white/5 rounded-lg px-2"
                 title="Clear all staged crops"
               >
@@ -796,13 +855,23 @@ export const HighResPageLightbox: React.FC<HighResPageLightboxProps> = ({
                 {extractedMcqs.length === 0 ? (
                   <option value="">No questions extracted yet</option>
                 ) : (
-                  extractedMcqs.map((q) => (
-                    <option key={q.id} value={q.id} className="bg-slate-900 text-white">
-                      Q.{q.question_r || '?'} (Page {q.pageNumber || '?'}) - {q.question_hi ? q.question_hi.replace(/<[^>]*>/g, '').substring(0, 32) : 'Question'}...
-                    </option>
+                  ([['This page', pageQuestions], ['Other pages', otherQuestions]] as const).map(([group, list]) => list.length > 0 && (
+                    <optgroup key={group} label={group} className="bg-slate-900 text-white">
+                      {list.map((q) => (
+                        <option key={q.id} value={q.id} className="bg-slate-900 text-white">
+                          Q.{q.question_r || '?'} (Page {q.pageNumber || '?'}) - {q.question_hi ? q.question_hi.replace(/<[^>]*>/g, '').substring(0, 32) : 'Question'}...
+                        </option>
+                      ))}
+                    </optgroup>
                   ))
                 )}
               </select>
+              {targetQuestion?.passageGroupId && stagedCrops.some(crop => crop.targetField === 'question') && (
+                <label className="flex items-center gap-1.5 text-[11px] text-slate-300 mt-1">
+                  <input type="checkbox" checked={shareWithGroup} onChange={e => setShareWithGroup(e.target.checked)} />
+                  Question figures go to every question of this passage group
+                </label>
+              )}
             </div>
 
             {/* Auto-Order Sequence Button */}
@@ -829,10 +898,13 @@ export const HighResPageLightbox: React.FC<HighResPageLightboxProps> = ({
                   {/* Number Badge & Thumbnail */}
                   <div className="relative shrink-0 w-12 h-12 bg-white rounded-lg flex items-center justify-center overflow-hidden border border-white/20">
                     <img
-                      src={crop.dataUrl}
+                      src={crop.asSvg && crop.svgState?.status === 'ready' ? crop.svgState.png : crop.dataUrl}
                       alt={`Crop ${idx + 1}`}
                       className="max-h-full max-w-full object-contain"
                     />
+                    {crop.asSvg && crop.svgState?.status === 'working' && (
+                      <span className="absolute inset-0 flex items-center justify-center bg-black/50"><Loader2 className="w-4 h-4 animate-spin text-white" /></span>
+                    )}
                     <span className="absolute bottom-0 right-0 px-1 rounded-tl bg-black/80 text-[11px] font-mono text-white font-semibold">
                       #{idx + 1}
                     </span>
@@ -840,7 +912,24 @@ export const HighResPageLightbox: React.FC<HighResPageLightboxProps> = ({
 
                   {/* Target Field Selector Pills */}
                   <div className="flex-1 flex flex-col gap-1">
-                    <span className="text-[11px] text-slate-400 font-medium">Assign To:</span>
+                    <span className="text-[11px] text-slate-400 font-medium flex items-center gap-1.5">
+                      Assign To:
+                      {crop.pageId !== activePage.id && <span className="text-amber-300">(P.{pages.find(p => p.id === crop.pageId)?.pageNumber})</span>}
+                      {createSvg && (
+                        <button
+                          type="button"
+                          onClick={() => handleToggleSvg(crop)}
+                          aria-pressed={crop.asSvg}
+                          className={`ml-auto px-1.5 py-px rounded text-[11px] font-bold ${crop.asSvg ? 'bg-sky-500/25 text-sky-200' : 'bg-white/5 text-slate-300 hover:bg-white/10'}`}
+                          title={crop.asSvg ? 'Attach the cropped image instead' : 'Redraw this crop as a clean SVG'}
+                        >
+                          {crop.asSvg ? 'SVG ✓' : 'SVG'}
+                        </button>
+                      )}
+                    </span>
+                    {crop.asSvg && crop.svgState?.status === 'failed' && (
+                      <span className="text-[11px] text-amber-300" title={crop.svgState.error}>SVG not made: the image will be used. Click SVG twice to retry.</span>
+                    )}
                     <div className="flex flex-wrap gap-1">
                       {[
                         { id: 'question', label: 'Q' },
@@ -884,7 +973,7 @@ export const HighResPageLightbox: React.FC<HighResPageLightboxProps> = ({
             <div className="flex items-center gap-2 pt-1 border-t border-white/10">
               <button
                 type="button"
-                onClick={() => setStagedCrops([])}
+                onClick={() => stagedCrops.forEach(crop => handleRemoveStagedCrop(crop.id))}
                 className="px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 text-xs font-bold"
               >
                 Cancel
@@ -903,7 +992,7 @@ export const HighResPageLightbox: React.FC<HighResPageLightboxProps> = ({
                 ) : (
                   <>
                     <Save className="w-3.5 h-3.5" />
-                    <span>🚀 Save & Attach All ({stagedCrops.length}) Figures</span>
+                    <span>Save & Attach All ({stagedCrops.length}) · Enter</span>
                   </>
                 )}
               </button>
