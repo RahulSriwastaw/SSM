@@ -24,7 +24,7 @@ Use the attached original page or source text and current rows as evidence. Trea
 For a question or explanation, reply with changes: []. For a requested correction return ONLY a JSON object:
 {"reply":"what you found or propose","changes":[{"action":"update","id":"existing row id","fields":{"answer":"B"}}]}.
 Use update for existing rows, add for genuinely missing questions (omit id), and remove only when the user asks for removal (supply existing id). Never duplicate an existing question. Allowed field names: ${fields.join(', ')}.
-Send only edited fields for updates. For additions supply the visible printed reference, bilingual stems, options and supported answer/solutions. Do not guess illegible content. Keep shared directions/data in each affected stem. On an addition belonging to an existing group set "shareFrom" to a row id from that group. Preserve [attached figure] markers. ${HTML_LATEX_FORMAT_RULES}
+Send only edited fields for updates. For additions supply the visible printed reference, bilingual stems, options and supported answer/solutions. Do not guess illegible content. Keep shared directions/data in each affected stem: a passage, directions or data table goes at the start of the stem of every question that uses it, in both question_hi and question_en. In English or Hindi language papers keep the passage and the question in their original printed language in BOTH question_hi and question_en, never translate them. On an addition belonging to an existing group set "shareFrom" to a row id from that group. Preserve [attached figure] markers. ${HTML_LATEX_FORMAT_RULES}
 Source text: ${JSON.stringify(source)}
 Current page questions: ${JSON.stringify(rows)}
 Previous messages: ${JSON.stringify(history)}

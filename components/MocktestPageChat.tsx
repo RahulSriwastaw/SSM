@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2, Send, X } from 'lucide-react';
 import type { MockTestMcqItem } from '../types';
 import { getAiSettings } from '../services/aiDbService';
@@ -8,6 +8,8 @@ import { extractWithStudyAiBridge, type AiProvider } from '../services/studyAiBr
 import { safeParseAiJsonObject } from '../services/textCleanService';
 import { htmlToPlainText } from '../services/htmlLatex';
 import { pageChatContext, pageChatPrompt, reviewPageReply, type ChatPage, type PageMessage } from '../services/pageChat';
+import { pageChatPresets } from '../services/pageChatPresets';
+import { hasPlaceholderSolution } from '../services/mocktestService';
 
 interface Props {
   page: ChatPage; items: MockTestMcqItem[]; history: PageMessage[]; engine: string;
@@ -19,11 +21,26 @@ export function MocktestPageChat({ page, items, history, engine, provider, model
   const dialog = useRef<HTMLDialogElement>(null);
   const transcript = useRef<HTMLDivElement>(null);
   const controller = useRef<AbortController | null>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
   const [draft, setDraft] = useState('');
+  const [showMore, setShowMore] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const [proposal, setProposal] = useState<{ result: ReturnType<typeof reviewPageReply>; snapshot: string }>();
   const stale = proposal && proposal.snapshot !== JSON.stringify(items);
+  // Ready-made messages for the usual corrections; the counts and question numbers come from this page.
+  const hasSource = !!(page.imageUrl || page.rawTextContent);
+  const presets = useMemo(() => pageChatPresets({
+    questionCount: items.length, hasSource,
+    withoutSolution: items.filter(hasPlaceholderSolution).map(item => item.source_question_reference || `Q.${item.question_r}`),
+  }), [items, hasSource]);
+  const shown = presets.filter(preset => showMore || !preset.more);
+  const hiddenCount = presets.filter(preset => preset.more).length;
+  /** Puts a ready-made message in the box (after what is already typed, so several can be combined). */
+  function pick(message: string) {
+    setDraft(current => current.trim() ? `${current.trimEnd()}\n${message}` : message);
+    box.current?.focus();
+  }
   useEffect(() => {
     const element = dialog.current!;
     element.showModal();
@@ -103,7 +120,8 @@ export function MocktestPageChat({ page, items, history, engine, provider, model
         </aside>}
         <div ref={transcript} className="flex-1 min-w-0 overflow-auto p-4 space-y-3 min-h-40 text-sm" aria-live="polite">
           {!history.length && <p className="text-ink-2">{page.imageUrl || page.rawTextContent
-            ? 'Ask about the original page or describe a correction.' : 'Ask about the extracted questions. This saved page has no original scan.'}</p>}
+            ? 'Ask about the original page or describe a correction. Pick a quick message below, or write your own.'
+            : 'Ask about the extracted questions. This saved page has no original scan. Pick a quick message below, or write your own.'}</p>}
           {history.map((message, i) => <div key={i} className="whitespace-pre-wrap break-words">
             <strong className="block text-xs text-ink-3">{message.role === 'user' ? 'You' : 'Assistant'}</strong>{message.text}
           </div>)}
@@ -121,12 +139,23 @@ export function MocktestPageChat({ page, items, history, engine, provider, model
           {error && <p role="alert" className="text-red-400">{error}</p>}
         </div>
       </div>
-      <form className="flex gap-2 p-3 border-t border-line" onSubmit={e => { e.preventDefault(); void send(); }}>
-        <textarea autoFocus rows={2} className="input flex-1" aria-label="Message for this page" value={draft}
-          placeholder="Jaise, Q2 aur Q3 scan se dekhkar add karo" onChange={e => setDraft(e.target.value)}
-          onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); } }} />
-        <button className="btn btn-primary self-end" disabled={sending || busy || !!proposal || !draft.trim()}><Send /> Send</button>
-      </form>
+      <div className="border-t border-line">
+        <div className="px-3 pt-3 space-y-1.5" aria-label="Quick messages">
+          <p className="text-xs text-ink-3">Quick messages: ek ya kai chuno, chahe to badlo, phir Send dabao.</p>
+          <div className="flex flex-wrap gap-1.5">
+            {shown.map(preset => <button key={preset.id} type="button" className="btn btn-secondary btn-xs" title={preset.message}
+              disabled={sending || busy} onClick={() => pick(preset.message)}>{preset.label}</button>)}
+            {hiddenCount > 0 && <button type="button" className="btn btn-ghost btn-xs" aria-expanded={showMore} onClick={() => setShowMore(open => !open)}>
+              {showMore ? 'Kam dikhao' : `Aur ${hiddenCount} messages`}</button>}
+          </div>
+        </div>
+        <form className="flex gap-2 p-3" onSubmit={e => { e.preventDefault(); void send(); }}>
+          <textarea ref={box} autoFocus rows={2} className="input flex-1" aria-label="Message for this page" value={draft}
+            placeholder="Jaise, Q2 aur Q3 scan se dekhkar add karo" onChange={e => setDraft(e.target.value)}
+            onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); } }} />
+          <button className="btn btn-primary self-end" disabled={sending || busy || !!proposal || !draft.trim()}><Send /> Send</button>
+        </form>
+      </div>
     </div>
   </dialog>;
 }
