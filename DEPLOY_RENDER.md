@@ -25,7 +25,7 @@ Commit and push this branch to `github.com/RahulSriwastaw/text_extract` (`.env` 
 
 ## 4. Create the service
 
-render.com → sign up with GitHub → **New → Blueprint** → choose the repository → Render reads `render.yaml`. It asks for every secret marked `sync: false`: copy each value from your local `.env`.
+render.com → sign up with GitHub → **New → Blueprint** → choose the repository → Render reads `render.yaml` and creates the service (no secrets are asked here). Then open the service → **Environment** → **Add from .env** and paste the variables from your local `.env`: `SOCIAL_TOKEN_KEY`, `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_FIREBASE_*` (7), `ANTHROPIC_API_KEY`, `GEMINI_API_KEY(S)`, `ADMIN_EMAILS`, `ADMIN_PASSWORD`, `SOCIAL_STORAGE_PROVIDER|ENDPOINT|BUCKET|KEY_ID|SECRET`, `SOCIAL_STORAGE_CORS_ORIGINS`, `SOCIAL_YOUTUBE_CLIENT_ID|CLIENT_SECRET|REDIRECT_URI`. Save, then **Manual Deploy → Deploy latest commit** (the `VITE_*` values are baked in at build time).
 
 - `SOCIAL_TOKEN_KEY` **must be exactly the same** as locally — connected accounts are encrypted with it.
 - `SOCIAL_STORAGE_CORS_ORIGINS`, `SOCIAL_YOUTUBE_REDIRECT_URI`: fill after step 5 (first deploy gives the address), then **Manual Deploy → Deploy latest**.
