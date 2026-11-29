@@ -7,6 +7,10 @@
  */
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 
+// ESM dependencies initialize before server.ts/backend/index.ts execute their
+// bodies. Load local configuration before capturing server database settings.
+try { process.loadEnvFile(); } catch { /* hosted environments inject variables */ }
+
 const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
 const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY || '';
 

@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useContext } from 'react';
-import { Sparkles, History, CheckCircle2, Zap, FileSpreadsheet, FileText, Split, LayoutGrid, Gauge, Coins, Palette } from 'lucide-react';
+import React, { useState, useEffect, useContext, useRef } from 'react';
+import { Sparkles, History, Zap, FileSpreadsheet, LayoutGrid, Gauge, Coins, ChevronDown, ChevronRight, MoreHorizontal, Home } from 'lucide-react';
+import { TOOLS, TOOL_CATEGORIES, toolById, type ToolInfo } from './toolCatalog';
 import { formatPlanTokens } from '../services/apiClient';
 import { UserStatusContext } from '../App';
 import { subscribeToExtensionStatus, pingStudyAiExtension, BridgeStatus } from '../services/studyAiBridgeService';
@@ -8,15 +9,72 @@ import AiHistoryDrawer from './AiHistoryDrawer';
 import MocktestStudioModal from './MocktestStudioModal';
 import LoginButton from './LoginButton';
 
-type NavTool = 'landing' | 'tools' | 'text-converter' | 'mcq-extractor' | 'qa-stitcher' | 'design-studio';
+type NavTool = 'landing' | 'tools' | 'text-converter' | 'mcq-extractor' | 'qa-stitcher' | 'design-studio' | 'social-manager';
 
-const NAV_TABS: { id: NavTool; label: string; short: string; Icon: React.ComponentType<{ className?: string }> }[] = [
-  { id: 'tools', label: 'All tools', short: 'Tools', Icon: LayoutGrid },
-  { id: 'text-converter', label: 'Text / DOCX', short: 'Text', Icon: FileText },
-  { id: 'mcq-extractor', label: 'MCQ extractor', short: 'MCQs', Icon: FileSpreadsheet },
-  { id: 'qa-stitcher', label: 'Page stitcher', short: 'Stitch', Icon: Split },
-  { id: 'design-studio', label: 'Design studio', short: 'Design', Icon: Palette },
-];
+/** Closes a popover on outside click or Escape. */
+function useDismiss(open: boolean, close: () => void) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) close(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+    document.addEventListener('mousedown', onDown); document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
+  }, [open, close]);
+  return ref;
+}
+
+/** One menu for every tool, grouped the same way as the home page. */
+function ToolsMenu({ activeTool, onOpen }: { activeTool: NavTool; onOpen: (tool: ToolInfo) => void }) {
+  const [open, setOpen] = useState(false);
+  const ref = useDismiss(open, () => setOpen(false));
+  return (
+    <div className="relative" ref={ref}>
+      <button type="button" className={`btn btn-sm ${open ? 'btn-secondary' : 'btn-ghost'}`} aria-expanded={open} aria-haspopup="menu" onClick={() => setOpen(v => !v)}>
+        <LayoutGrid /><span>Tools</span><ChevronDown className={`transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && (
+        <div role="menu" className="absolute left-0 top-full mt-2 w-[min(92vw,760px)] card p-3 shadow-[var(--shadow-popover)] grid sm:grid-cols-3 gap-3">
+          {TOOL_CATEGORIES.map(cat => (
+            <div key={cat.id} className="min-w-0">
+              <p className="px-2 pt-1 pb-2 text-[11px] font-semibold uppercase tracking-wider text-ink-3">{cat.title}</p>
+              <div className="space-y-0.5">
+                {TOOLS.filter(t => t.category === cat.id).map(tool => (
+                  <button key={tool.id} type="button" role="menuitem" onClick={() => { setOpen(false); onOpen(tool); }}
+                    className={`w-full text-left flex gap-2.5 p-2 rounded-lg transition-colors hover:bg-surface-3 ${activeTool === tool.id ? 'bg-surface-2' : ''}`}>
+                    <span className={`w-8 h-8 shrink-0 rounded-lg border flex items-center justify-center [&>svg]:w-4 [&>svg]:h-4 ${cat.tint}`}><tool.Icon /></span>
+                    <span className="min-w-0">
+                      <span className="block text-[13px] font-semibold text-ink">{tool.title}</span>
+                      <span className="block text-[11.5px] leading-snug text-ink-3 line-clamp-2">{tool.desc}</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Secondary utilities that used to crowd the header. */
+function MoreMenu({ onStudio, onHistory }: { onStudio: () => void; onHistory: () => void }) {
+  const [open, setOpen] = useState(false);
+  const ref = useDismiss(open, () => setOpen(false));
+  const item = 'w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] text-ink-2 hover:bg-surface-3 hover:text-ink [&>svg]:w-4 [&>svg]:h-4';
+  return (
+    <div className="relative" ref={ref}>
+      <button type="button" className="btn btn-ghost btn-sm btn-icon" aria-label="More" title="More" aria-expanded={open} aria-haspopup="menu" onClick={() => setOpen(v => !v)}><MoreHorizontal /></button>
+      {open && (
+        <div role="menu" className="absolute right-0 top-full mt-2 w-60 card p-1.5 shadow-[var(--shadow-popover)]">
+          <button type="button" role="menuitem" className={item} onClick={() => { setOpen(false); onStudio(); }}><FileSpreadsheet />MockTest Studio <span className="ml-auto text-[11px] text-ink-3">CSV editor</span></button>
+          <button type="button" role="menuitem" className={item} onClick={() => { setOpen(false); onHistory(); }}><History />AI history</button>
+        </div>
+      )}
+    </div>
+  );
+}
 
 interface NavbarProps {
   totalKeys?: number;
@@ -44,6 +102,8 @@ const Navbar: React.FC<NavbarProps> = ({
   }, []);
 
   const refreshAuth = () => { pingStudyAiExtension().catch(() => {}); };
+  const current = toolById(activeTool);
+  const openTool = (tool: ToolInfo) => { if (tool.href) window.location.href = tool.href; else onSelectTool?.(tool.id as NavTool); };
 
   return (
     <>
@@ -60,7 +120,7 @@ const Navbar: React.FC<NavbarProps> = ({
               <span className="w-8 h-8 rounded-lg bg-accent flex items-center justify-center">
                 <Sparkles className="w-4 h-4 text-on-accent" />
               </span>
-              <span className="hidden lg:flex items-center gap-1.5">
+              <span className="hidden md:flex items-center gap-1.5">
                 <span className="text-ink font-bold text-base tracking-tight font-display">
                   Text<span className="text-accent">Extract</span>
                 </span>
@@ -68,23 +128,20 @@ const Navbar: React.FC<NavbarProps> = ({
               </span>
             </button>
 
-            {/* Tool switcher */}
-            <div className="seg min-w-0 overflow-x-auto [scrollbar-width:none]" role="tablist" aria-label="Tools">
-              {NAV_TABS.map(({ id, label, short, Icon }) => (
-                <button
-                  key={id}
-                  type="button"
-                  role="tab"
-                  aria-selected={activeTool === id}
-                  onClick={() => onSelectTool?.(id)}
-                  className="seg-item"
-                  title={label}
-                >
-                  <Icon className={activeTool === id ? 'text-accent' : ''} />
-                  <span className="hidden lg:inline">{label}</span>
-                  <span className="lg:hidden">{short}</span>
-                </button>
-              ))}
+            {/* Navigation: Home, one grouped Tools menu, and where you are now */}
+            <div className="flex items-center gap-1 min-w-0 flex-1">
+              <div className="toolbar-divider mx-1 hidden sm:block" />
+              <button type="button" className={`btn btn-sm ${activeTool === 'landing' || activeTool === 'tools' ? 'btn-secondary' : 'btn-ghost'}`} onClick={() => onSelectTool?.('landing')} title="Home">
+                <Home /><span className="hidden sm:inline">Home</span>
+              </button>
+              <ToolsMenu activeTool={activeTool} onOpen={openTool} />
+              {current && (
+                <span className="flex items-center gap-1.5 min-w-0 text-[13px] font-semibold text-ink">
+                  <ChevronRight className="w-4 h-4 text-ink-3 shrink-0" />
+                  <current.Icon className="w-4 h-4 text-accent shrink-0" />
+                  <span className="truncate hidden md:inline">{current.title}</span>
+                </span>
+              )}
             </div>
 
             {/* Status & utilities */}
@@ -108,33 +165,12 @@ const Navbar: React.FC<NavbarProps> = ({
                   className="btn btn-secondary btn-sm"
                 >
                   <Zap className="text-accent" />
-                  <span>Connect Bridge</span>
+                  <span className="hidden lg:inline">Connect Bridge</span><span className="lg:hidden">Bridge</span>
                 </button>
               )}
 
+              <MoreMenu onStudio={() => setShowMocktestStudio(true)} onHistory={() => setShowHistoryDrawer(true)} />
               <div className="toolbar-divider mx-1 hidden sm:block" />
-
-              <button
-                type="button"
-                onClick={() => setShowMocktestStudio(true)}
-                title="MockTest Studio — quick CSV editor"
-                aria-label="MockTest Studio"
-                className="btn btn-ghost btn-sm max-xl:w-7 max-xl:px-0"
-              >
-                <FileSpreadsheet />
-                <span className="hidden xl:inline">Studio</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setShowHistoryDrawer(true)}
-                title="AI explanations history"
-                aria-label="History"
-                className="btn btn-ghost btn-sm max-xl:w-7 max-xl:px-0"
-              >
-                <History />
-                <span className="hidden xl:inline">History</span>
-              </button>
 
               {/* Token balance sits right beside the profile */}
               <UsageIndicator />

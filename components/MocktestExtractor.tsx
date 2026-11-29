@@ -3034,7 +3034,7 @@ Rules:
                   </div>
                 ) : (
                   <div>
-                    <span className="field-label" title="Ek request me kitne consecutive page images ek saath AI chat ko bhejein. Kam questions wale pages ke liye 3P / 5P kaafi tez hai.">Pages per request</span>
+                    <span className="field-label" title="How many consecutive page images to send to the AI chat in one request. For pages with few questions, 3P / 5P is much faster.">Pages per request</span>
                     <div className="seg" role="group" aria-label="Pages per request">
                       {[1, 2, 3, 5].map((count) => (
                         <button
@@ -3064,7 +3064,7 @@ Rules:
                   <option value="svg">Recreate as SVG</option>
                 </select>
               </label>
-              <label className="flex items-start gap-2.5 cursor-pointer select-none" title="Image bhejte hi Question, Options, Answer, Subject, aur Solutions ek sath fill honge">
+              <label className="flex items-start gap-2.5 cursor-pointer select-none" title="Question, options, answer, subject and solutions are filled in together as soon as the image is sent">
                 <input
                   type="checkbox"
                   checked={autoDeepSolveAll}
@@ -4039,7 +4039,7 @@ Explanation: The Indian National Congress was founded in December 1885 at Bombay
                           </div>
 
                           <p className="text-xs text-ink-3 leading-snug">
-                            DeepSeek, ChatGPT, Excel ya kahi se bhi Page {page.pageNumber} ke CSV rows ya JSON yaha paste karein:
+                            Paste CSV rows or JSON for Page {page.pageNumber} from DeepSeek, ChatGPT, Excel or anywhere else:
                           </p>
 
                           <textarea
@@ -4252,8 +4252,8 @@ Explanation: The Indian National Congress was founded in December 1885 at Bombay
                                 <span>AI browser tab timeout (extension bridge)</span>
                               </p>
                               <p className="text-ink-2">
-                                1. Agar Chrome me AI tab (Gemini/ChatGPT/DeepSeek) ne likhna pura kar liya hai, to <strong>"Recapture"</strong> dabayein.<br/>
-                                2. Ya fir bina extension/timeout ke fast server processing ke liye <strong>"Direct API"</strong> se extract karein.
+                                1. If the AI tab in Chrome (Gemini/ChatGPT/DeepSeek) has finished writing, press <strong>"Recapture"</strong>.<br/>
+                                2. Or extract with <strong>"Direct API"</strong> for fast server processing without the extension or timeouts.
                               </p>
                             </div>
                           ) : null}

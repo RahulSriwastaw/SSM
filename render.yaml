@@ -1,0 +1,81 @@
+# Render Blueprint: one free web service running the app, its publishing worker and storage clean-up.
+# Data lives in Supabase (SOCIAL_STORAGE_DRIVER=supabase) and videos in the shared B2/R2 bucket,
+# because a free Render instance has a temporary disk. See DEPLOY_RENDER.md.
+services:
+  - type: web
+    name: textextract
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: NODE_ENV
+        value: production
+      - key: SOCIAL_STORAGE_DRIVER
+        value: supabase
+      - key: SOCIAL_WORKER_ENABLED
+        value: "true"
+      - key: SOCIAL_STORAGE_LIMIT_GB
+        value: "10"
+      - key: SOCIAL_STORAGE_CLEANUP_AT_GB
+        value: "9"
+      # Secrets: Render asks for these when the Blueprint is created (copy them from your local .env).
+      - key: SOCIAL_TOKEN_KEY
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false
+      - key: VITE_SUPABASE_URL
+        sync: false
+      - key: VITE_SUPABASE_ANON_KEY
+        sync: false
+      - key: VITE_FIREBASE_API_KEY
+        sync: false
+      - key: VITE_FIREBASE_AUTH_DOMAIN
+        sync: false
+      - key: VITE_FIREBASE_PROJECT_ID
+        sync: false
+      - key: VITE_FIREBASE_STORAGE_BUCKET
+        sync: false
+      - key: VITE_FIREBASE_MESSAGING_SENDER_ID
+        sync: false
+      - key: VITE_FIREBASE_APP_ID
+        sync: false
+      - key: VITE_FIREBASE_MEASUREMENT_ID
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_API_KEYS
+        sync: false
+      - key: ADMIN_EMAILS
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: SOCIAL_STORAGE_PROVIDER
+        sync: false
+      - key: SOCIAL_STORAGE_ENDPOINT
+        sync: false
+      - key: SOCIAL_STORAGE_BUCKET
+        sync: false
+      - key: SOCIAL_STORAGE_KEY_ID
+        sync: false
+      - key: SOCIAL_STORAGE_SECRET
+        sync: false
+      # Your Render address, e.g. https://textextract.onrender.com (comma-separate several sites).
+      - key: SOCIAL_STORAGE_CORS_ORIGINS
+        sync: false
+      - key: SOCIAL_YOUTUBE_CLIENT_ID
+        sync: false
+      - key: SOCIAL_YOUTUBE_CLIENT_SECRET
+        sync: false
+      # https://<your-render-address>/api/social/accounts/youtube/callback
+      - key: SOCIAL_YOUTUBE_REDIRECT_URI
+        sync: false

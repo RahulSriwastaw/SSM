@@ -428,7 +428,7 @@ const GeminiConnectModal: React.FC<GeminiConnectModalProps> = ({ isOpen, onClose
                           TextExtract Pro Bridge Extension
                         </p>
                         <p className="text-[11px] text-slate-300">
-                          Yeh extension public download ke liye available nahi hai. Extension file hamari team se manually lein, phir neeche diye steps follow karein.
+                          This extension is not available for public download. Get the extension file from our team, then follow the steps below.
                         </p>
                       </div>
                     </div>
@@ -458,13 +458,13 @@ const GeminiConnectModal: React.FC<GeminiConnectModalProps> = ({ isOpen, onClose
 
                       <ol className="text-[11px] text-slate-300 space-y-1.5 list-decimal list-inside leading-relaxed">
                         <li>
-                          Hamari team se mili <code className="px-1.5 py-0.5 bg-white/10 rounded text-white font-mono">textextract-pro-bridge</code> extension file ko <strong>Extract / Unzip</strong> karein.
+                          <strong>Extract / unzip</strong> the <code className="px-1.5 py-0.5 bg-white/10 rounded text-white font-mono">textextract-pro-bridge</code> extension file you received from our team.
                         </li>
                         <li>
-                          Chrome me <code className="px-1.5 py-0.5 bg-white/10 rounded text-accent-light font-mono">chrome://extensions</code> open karein aur top-right me <strong>Developer mode</strong> ON karein.
+                          Open <code className="px-1.5 py-0.5 bg-white/10 rounded text-accent-light font-mono">chrome://extensions</code> in Chrome and turn on <strong>Developer mode</strong> (top right).
                         </li>
                         <li>
-                          <strong>Load unpacked</strong> par click karein aur <code className="px-1.5 py-0.5 bg-white/10 rounded text-white font-mono">textextract-pro-bridge</code> folder select karein.
+                          Click <strong>Load unpacked</strong> and select the <code className="px-1.5 py-0.5 bg-white/10 rounded text-white font-mono">textextract-pro-bridge</code> folder.
                         </li>
                         <li>
                           Browser me apne pasandeeda model ka tab logged-in open rakhein (<a href={PROVIDERS.find(p => p.id === selectedProvider)?.url} target="_blank" rel="noreferrer" className="text-accent-light underline font-bold">{PROVIDERS.find(p => p.id === selectedProvider)?.name}</a>).
@@ -500,10 +500,10 @@ const GeminiConnectModal: React.FC<GeminiConnectModalProps> = ({ isOpen, onClose
                     <div className="p-3.5 bg-white/[0.04] border border-white/[0.08] rounded-xl space-y-2.5">
                       <div className="flex items-center gap-2 text-xs font-bold text-white">
                         <Zap className="w-4 h-4 text-accent-light" />
-                        <span>Anthropic Claude API Key chahiye?</span>
+                        <span>Need an Anthropic Claude API key?</span>
                       </div>
                       <p className="text-[11px] text-slate-300 leading-relaxed">
-                        Niche diye gaye button par click karke Anthropic Console se apna Claude API key generate karein aur yahan paste karein.
+                        Use the button below to create a Claude API key in the Anthropic Console, then paste it here.
                       </p>
                       <a
                         href="https://console.anthropic.com/settings/keys"
@@ -536,7 +536,7 @@ const GeminiConnectModal: React.FC<GeminiConnectModalProps> = ({ isOpen, onClose
                         className="w-full px-3.5 py-2.5 bg-white/[0.04] border border-white/[0.1] focus:border-accent rounded-xl text-white text-xs placeholder:text-slate-500 outline-none transition-all font-mono resize-y"
                       />
                       <p className="text-[11px] text-slate-400">
-                        Claude 3.7 / 3.5 Sonnet direct API mode. Multiple keys daalne par load-balance aur auto-rotation activate ho jayega.
+                        Claude 3.7 / 3.5 Sonnet direct API mode. Adding several keys turns on load balancing and automatic rotation.
                       </p>
                     </div>
 
@@ -562,7 +562,7 @@ const GeminiConnectModal: React.FC<GeminiConnectModalProps> = ({ isOpen, onClose
                 {activeTab === 'oauth' && (
                   <div className="space-y-3.5">
                     <p className="text-xs text-slate-300 leading-relaxed">
-                      Google OAuth consent dialog ke through directly Chrome account connect karein:
+                      Connect your Chrome account directly through the Google OAuth consent dialog:
                     </p>
 
                     <div className="space-y-1.5">

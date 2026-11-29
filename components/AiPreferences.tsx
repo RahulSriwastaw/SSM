@@ -1,20 +1,23 @@
 import React, { useEffect, useState } from 'react';
 import { Languages, HardDrive, Trash2 } from 'lucide-react';
 import { getAiSettings, saveAiSettings, clearAllAiHistory, getAllConversations, AiSettings } from '../services/aiDbService';
+import { useCurrentUser } from '../services/authService';
 
 const LANGUAGES = ['Hindi', 'English', 'Hinglish'] as const;
 
 /** Explanation language + local AI history. Shown in the profile card and the settings modal. */
 const AiPreferences: React.FC = () => {
+  const [user] = useCurrentUser();
+  const userId = user?.uid || 'guest';
   const [language, setLanguage] = useState<AiSettings['preferredLanguage'] | null>(null);
   const [conversations, setConversations] = useState(0);
   const [notice, setNotice] = useState('');
 
   const load = async () => {
     setLanguage((await getAiSettings()).preferredLanguage);
-    setConversations((await getAllConversations().catch(() => [])).length);
+    setConversations((await getAllConversations(userId).catch(() => [])).length);
   };
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); }, [userId]);
 
   const flash = (text: string) => { setNotice(text); setTimeout(() => setNotice(''), 2000); };
 
@@ -25,10 +28,10 @@ const AiPreferences: React.FC = () => {
   };
 
   const deleteHistory = async () => {
-    if (!confirm('Permanently delete all AI explanations stored in this browser? This cannot be undone.')) return;
-    await clearAllAiHistory();
+    if (!confirm('Permanently delete all AI explanations? This cannot be undone.')) return;
+    await clearAllAiHistory(userId);
     await load();
-    flash('All local AI history deleted.');
+    flash('All AI history deleted.');
   };
 
   return (

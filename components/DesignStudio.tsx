@@ -12,6 +12,7 @@ import {
 import { generateDesignDocx } from '../services/designDocx';
 import { docxToDesignDoc } from '../services/docxImport';
 import { saveDesignDoc, getDesignDocs, deleteDesignDoc } from '../services/aiDbService';
+import { useCurrentUser } from '../services/authService';
 import DesignCanvas, { measurePage } from './design/DesignCanvas';
 import DesignChat, { type ChatMessage } from './design/DesignChat';
 import { ThemePanel, ElementsPanel, InsertPanel } from './design/Panels';
@@ -56,10 +57,12 @@ const DesignStudio: React.FC<Props> = ({ input, onClearInput, onOpenTextTool }) 
   // The latest document. Updated in commit() too, because several changes can land before a render.
   const docRef = useRef<DesignDoc | null>(null);
   useEffect(() => { docRef.current = doc; }, [doc]);
+  const [user] = useCurrentUser();
+  const userId = user?.uid || 'guest';
   const canvasBox = useRef<HTMLDivElement>(null);
   const lastCommit = useRef({ key: '', time: 0 });
 
-  const refreshSaved = useCallback(() => { getDesignDocs<DesignDoc>().then(setSaved).catch(() => setSaved([])); }, []);
+  const refreshSaved = useCallback(() => { getDesignDocs<DesignDoc>(userId).then(setSaved).catch(() => setSaved([])); }, [userId]);
   useEffect(refreshSaved, [refreshSaved]);
 
   const open = useCallback((next: DesignDoc) => {
@@ -80,7 +83,7 @@ const DesignStudio: React.FC<Props> = ({ input, onClearInput, onOpenTextTool }) 
     const id = designInUrl();
     if (!restoring || !id) return;
     let active = true;
-    getDesignDocs<DesignDoc>()
+    getDesignDocs<DesignDoc>(userId)
       .then(list => { const found = list.find(d => d.id === id); if (active && found && !docRef.current) open(found); })
       .catch(() => {})
       .finally(() => active && setRestoring(false));
@@ -183,12 +186,12 @@ const DesignStudio: React.FC<Props> = ({ input, onClearInput, onOpenTextTool }) 
     setPast(p => [...p, doc]); setDoc(future[0]); setFuture(f => f.slice(1));
   };
 
-  // Autosave to this browser
+  // Autosave to this browser + Supabase cloud (when signed in)
   useEffect(() => {
     if (!doc) return;
-    const timer = setTimeout(() => { saveDesignDoc(doc).then(refreshSaved).catch(() => setNotice('Could not save in this browser.')); }, 800);
+    const timer = setTimeout(() => { saveDesignDoc(doc, userId).then(refreshSaved).catch(() => setNotice('Could not save in this browser.')); }, 800);
     return () => clearTimeout(timer);
-  }, [doc]);
+  }, [doc, userId, refreshSaved]);
 
   // Fit pages to the space between the side panels
   useEffect(() => {
@@ -299,7 +302,7 @@ const DesignStudio: React.FC<Props> = ({ input, onClearInput, onOpenTextTool }) 
                   <p className="text-[11px] text-ink-3">{item.pages.length} {item.layout === 'slides' ? 'slides' : 'sections'} · {new Date(item.updatedAt).toLocaleString()}</p>
                 </button>
                 <button type="button" className="btn btn-ghost btn-sm btn-icon" aria-label={`Delete ${item.title}`} title="Delete"
-                  onClick={() => confirm(`Delete "${item.title}"? This cannot be undone.`) && deleteDesignDoc(item.id).then(refreshSaved)}>
+                  onClick={() => confirm(`Delete "${item.title}"? This cannot be undone.`) && deleteDesignDoc(item.id, userId).then(refreshSaved)}>
                   <Trash2 />
                 </button>
               </li>

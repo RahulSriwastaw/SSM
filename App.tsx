@@ -3,8 +3,8 @@ import PdfConverter from './components/PdfConverter';
 import MocktestExtractor from './components/MocktestExtractor';
 import QaPageStitcher from './components/QaPageStitcher';
 import ErrorBoundary from './components/ErrorBoundary';
-import LandingPage from './components/LandingPage';
-import ToolsPage from './components/ToolsPage';
+import HomePage from './components/HomePage';
+import { rememberTool } from './components/toolCatalog';
 import LoginPage from './components/LoginPage';
 import Navbar from './components/Navbar';
 import AdminPanel from './components/AdminPanel';
@@ -40,10 +40,11 @@ export const useUserStatus = () => useContext(UserStatusContext);
 
 const UniversalCsvConverter = React.lazy(() => import('./components/UniversalCsvConverter'));
 const PdfSplitter = React.lazy(() => import('./components/PdfSplitter'));
+const SocialMediaManager = React.lazy(() => import('./components/SocialMediaManager'));
 
 const DesignStudio = React.lazy(() => import('./components/DesignStudio'));
 
-export type ActiveTool = 'landing' | 'tools' | 'text-converter' | 'mcq-extractor' | 'qa-stitcher' | 'design-studio';
+export type ActiveTool = 'landing' | 'tools' | 'text-converter' | 'mcq-extractor' | 'qa-stitcher' | 'design-studio' | 'social-manager';
 
 /**
  * Every tool has its own address, so a refresh, the Back button or a shared link opens
@@ -57,6 +58,7 @@ export const TOOL_PATHS: Record<ActiveTool, string> = {
   'mcq-extractor': '/mcq-extractor',
   'qa-stitcher': '/page-stitcher',
   'design-studio': '/design-studio',
+  'social-manager': '/social-manager',
 };
 
 export function toolFromPath(pathname: string): ActiveTool {
@@ -91,6 +93,7 @@ function ExistingApp() {
   const [activeTool, showTool] = useState<ActiveTool>(() => toolFromPath(window.location.pathname));
   const setActiveTool = useCallback((tool: ActiveTool) => {
     showTool(tool);
+    rememberTool(tool);
     if (window.location.pathname !== TOOL_PATHS[tool]) {
       window.history.pushState({ tool }, '', TOOL_PATHS[tool]);
       window.scrollTo(0, 0);
@@ -240,35 +243,26 @@ function ExistingApp() {
           onSelectTool={(tool) => setActiveTool(tool)}
         />
         <AnimatePresence mode="wait">
-          {activeTool === 'landing' && (
+          {(activeTool === 'landing' || activeTool === 'tools') && (
             <motion.div
-              key="landing"
+              key="home"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
             >
-              <LandingPage
-                onExploreTools={() => setActiveTool('tools')}
-                onOpenTool={(tool) => setActiveTool(tool)}
+              <HomePage
+                userName={user.displayName}
+                onOpenTool={(tool) => { rememberTool(tool.id); if (tool.href) window.location.href = tool.href; else setActiveTool(tool.id as ActiveTool); }}
               />
             </motion.div>
           )}
 
-          {activeTool === 'tools' && (
-            <motion.div
-              key="tools"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-            >
-              <ToolsPage
-                onBack={() => setActiveTool('landing')}
-                onStartTextConverter={() => setActiveTool('text-converter')}
-                onStartMcqExtractor={() => setActiveTool('mcq-extractor')}
-                onStartQaStitcher={() => setActiveTool('qa-stitcher')}
-                onStartDesignStudio={() => setActiveTool('design-studio')}
-              />
-            </motion.div>
+          {activeTool === 'social-manager' && (
+            <div key="social-manager" className="pt-14">
+              <React.Suspense fallback={<div className="p-8 text-ink-2">Loading Social Media Manager…</div>}>
+                <SocialMediaManager key={user.uid} />
+              </React.Suspense>
+            </div>
           )}
 
           {activeTool === 'text-converter' && (

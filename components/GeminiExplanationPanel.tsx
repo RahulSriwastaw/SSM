@@ -1,15 +1,15 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { 
-  Sparkles, 
-  HelpCircle, 
-  BookOpen, 
-  GraduationCap, 
-  Send, 
-  Loader2, 
-  ChevronDown, 
-  ChevronUp, 
-  Trash2, 
-  CheckCircle2, 
+import {
+  Sparkles,
+  HelpCircle,
+  BookOpen,
+  GraduationCap,
+  Send,
+  Loader2,
+  ChevronDown,
+  ChevronUp,
+  Trash2,
+  CheckCircle2,
   AlertTriangle,
   RotateCcw,
   ShieldCheck,
@@ -19,22 +19,23 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
-import { 
-  getConversation, 
-  appendMessageToConversation, 
-  deleteConversation, 
-  AiConversation, 
-  AiMessage, 
-  getAiSettings, 
-  saveAiSettings 
+import {
+  getConversation,
+  appendMessageToConversation,
+  deleteConversation,
+  AiConversation,
+  AiMessage,
+  getAiSettings,
+  saveAiSettings
 } from '../services/aiDbService';
-import { 
-  generateWithUserGemini, 
-  checkUserGeminiAuth, 
-  QuestionContext, 
-  AiActionType 
+import {
+  generateWithUserGemini,
+  checkUserGeminiAuth,
+  QuestionContext,
+  AiActionType
 } from '../services/userGeminiService';
 import GeminiConnectModal from './GeminiConnectModal';
+import { useCurrentUser } from '../services/authService';
 
 interface GeminiExplanationPanelProps {
   questionId: string;
@@ -62,16 +63,18 @@ export const GeminiExplanationPanel: React.FC<GeminiExplanationPanelProps> = ({
   const [preferredLang, setPreferredLang] = useState<'Hindi' | 'English' | 'Hinglish'>('Hindi');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [showConnectModal, setShowConnectModal] = useState(false);
-  
+  const [user] = useCurrentUser();
+  const userId = user?.uid || 'guest';
+
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  // Load existing conversation on mount or question change
+  // Load existing conversation on mount or question/user change
   useEffect(() => {
     loadExistingData();
-  }, [questionId]);
+  }, [questionId, userId]);
 
   const loadExistingData = async () => {
-    const existing = await getConversation(questionId);
+    const existing = await getConversation(questionId, userId);
     if (existing) {
       setConversation(existing);
     } else {
@@ -137,7 +140,7 @@ export const GeminiExplanationPanel: React.FC<GeminiExplanationPanelProps> = ({
           role: 'user',
           content: customFollowUp,
           actionType: 'followup'
-        });
+        }, userId);
       }
 
       // Save AI answer
@@ -145,7 +148,7 @@ export const GeminiExplanationPanel: React.FC<GeminiExplanationPanelProps> = ({
         role: 'assistant',
         content: fullResponse,
         actionType: action
-      });
+      }, userId);
 
       setConversation(updated);
       setStreamingContent('');
@@ -172,8 +175,8 @@ export const GeminiExplanationPanel: React.FC<GeminiExplanationPanelProps> = ({
   };
 
   const handleDeleteConversation = async () => {
-    if (confirm('Delete this AI conversation from this device?')) {
-      await deleteConversation(questionId);
+    if (confirm('Delete this AI conversation?')) {
+      await deleteConversation(questionId, userId);
       setConversation(null);
       setStreamingContent('');
       setIsExpanded(false);
@@ -262,11 +265,10 @@ export const GeminiExplanationPanel: React.FC<GeminiExplanationPanelProps> = ({
                   key={lang}
                   type="button"
                   onClick={() => handleLanguageChange(lang)}
-                  className={`px-1.5 py-0.5 rounded transition-all font-medium ${
-                    preferredLang === lang
+                  className={`px-1.5 py-0.5 rounded transition-all font-medium ${preferredLang === lang
                       ? 'bg-surface-3 text-ink shadow-[inset_0_0_0_1px_rgb(255_255_255/0.14)]'
                       : 'bg-white/[0.04] text-slate-400 hover:text-slate-200'
-                  }`}
+                    }`}
                 >
                   {lang}
                 </button>
@@ -296,11 +298,10 @@ export const GeminiExplanationPanel: React.FC<GeminiExplanationPanelProps> = ({
             {conversation?.messages.map((msg, idx) => (
               <div
                 key={idx}
-                className={`p-3 rounded-xl ${
-                  msg.role === 'user'
+                className={`p-3 rounded-xl ${msg.role === 'user'
                     ? 'bg-white/[0.06] ml-6 border border-white/[0.08] text-slate-200'
                     : 'bg-white/[0.02] mr-2 border border-accent/20 text-slate-100'
-                }`}
+                  }`}
               >
                 {msg.role === 'assistant' && (
                   <div className="flex items-center gap-1.5 mb-1.5 text-[11px] font-bold text-accent-light">
@@ -377,7 +378,7 @@ export const GeminiExplanationPanel: React.FC<GeminiExplanationPanelProps> = ({
               type="text"
               value={followUpText}
               onChange={(e) => setFollowUpText(e.target.value)}
-              placeholder="Ask Claude a follow-up question (e.g. Is topic ko yaad rakhne ka trick kya hai?)..."
+              placeholder="Ask Claude a follow-up question (e.g. What is a trick to remember this topic?)..."
               disabled={isLoading}
               className="flex-1 px-3 py-2 bg-white/[0.04] border border-white/[0.1] focus:border-accent rounded-xl text-white text-xs placeholder:text-slate-500 outline-none transition-all"
             />

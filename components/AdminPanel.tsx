@@ -99,7 +99,7 @@ const AdminPanel = () => {
       .catch((err) => {
         const msg = err?.message || '';
         if (msg.includes('admin_password_required') || msg.includes('Invalid admin password')) {
-          setPasswordError('Galat password. Dobara try karo.');
+          setPasswordError('Wrong password. Try again.');
           clearAdminPassword();
         } else {
           setAdminOk(false);

@@ -3,19 +3,25 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
+  "engines": {
+    "node": ">=22.16.0"
+  },
   "scripts": {
     "dev": "tsx watch server.ts",
     "start": "node dist/server.cjs",
-    "build": "vite build && esbuild server.ts --bundle --platform=node --target=node20 --outfile=dist/server.cjs --format=cjs --packages=external",
+    "build": "vite build && esbuild server.ts --bundle --platform=node --target=node22 --outfile=dist/server.cjs --format=cjs --packages=external",
     "preview": "vite preview",
     "lint": "tsc --noEmit",
     "test:bridge": "node --test tests/bridge.test.mjs tests/bridgeQueue.test.mjs",
-    "test:csv": "tsx --test tests/universalCsv.test.ts"
+    "test:csv": "tsx --test tests/universalCsv.test.ts",
+    "test:social": "node --import ./tests/socialTestEnv.mjs --import tsx --test tests/socialMedia.test.ts tests/socialLocalStore.test.ts tests/socialCommandCenter.test.tsx tests/socialMeta.test.ts tests/socialChannels.test.ts tests/socialR2.test.ts tests/socialLargeVideo.test.ts tests/socialVariants.test.ts tests/socialThumbnails.test.ts tests/socialStorage.test.ts",
+    "setup:social": "node scripts/setup-social.mjs"
   },
   "dependencies": {
     "@google/genai": "^1.37.0",
     "@supabase/supabase-js": "^2.117.0",
     "@tailwindcss/vite": "^4.2.1",
+    "aws4fetch": "^1.0.20",
     "docx": "8.5.0",
     "express": "^5.2.1",
     "firebase": "^12.19.0",

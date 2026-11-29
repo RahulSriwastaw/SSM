@@ -223,7 +223,7 @@ const DesignChat: React.FC<Props> = ({ getDoc, fill, selectedPageId, messages, s
         <ClaudeModelSelect value={model} onChange={setModel} />
         <form className="flex items-end gap-2" onSubmit={e => { e.preventDefault(); send(draft); }}>
           <textarea value={draft} onChange={e => setDraft(e.target.value)} rows={2} aria-label="Message to the design AI"
-            placeholder="e.g. Sabhi H2 ko hara karo, definitions ko green highlight karo"
+            placeholder="e.g. Make all H2 headings green and highlight definitions in green"
             onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(draft); } }}
             className="textarea flex-1 text-xs resize-none" />
           {sending ? (

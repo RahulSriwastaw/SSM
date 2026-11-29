@@ -236,7 +236,7 @@ export function ConverterFigure({ element, pageImage, apply, remove }: {
         </figure>)}
     </div>
     {review?.mode === 'svg' && !review.recreation && <p className="text-sm text-amber-300">
-      Ye figure SVG mein sahi tarah se nahi ban paayi. Original page se crop karke add karein.
+      This figure could not be converted to SVG correctly. Crop it from the original page and add it instead.
     </p>}
     {review?.mode === 'crop' && !original && <p className="text-sm text-amber-300">Select the figure on the original page to add it.</p>}
     <div className="flex flex-wrap gap-2">

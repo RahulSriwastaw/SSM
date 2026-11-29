@@ -68,7 +68,53 @@ CREATE POLICY "Allow all access to user_mocktests"
 ON public.user_mocktests FOR ALL USING (true) WITH CHECK (true);
 
 -- --------------------------------------------------------------------
--- 4. Setup Storage Bucket for Cropped Figures & Diagrams
+-- 4. Create user_designs table for Design Studio documents
+-- --------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.user_designs (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  title TEXT,
+  layout TEXT DEFAULT 'document',
+  doc JSONB NOT NULL,
+  updated_at BIGINT,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_user_designs_user_updated
+ON public.user_designs(user_id, updated_at DESC);
+
+ALTER TABLE public.user_designs ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Allow all access to user_designs"
+ON public.user_designs FOR ALL USING (true) WITH CHECK (true);
+
+-- --------------------------------------------------------------------
+-- 5. Create user_ai_conversations table for AI Explanation Chat History
+-- --------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.user_ai_conversations (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  question_id TEXT NOT NULL,
+  question_text TEXT,
+  options JSONB DEFAULT '[]'::jsonb,
+  user_answer TEXT,
+  correct_answer TEXT,
+  topic TEXT,
+  messages JSONB DEFAULT '[]'::jsonb,
+  created_at BIGINT,
+  updated_at BIGINT
+);
+
+CREATE INDEX IF NOT EXISTS idx_user_ai_conversations_user_updated
+ON public.user_ai_conversations(user_id, updated_at DESC);
+
+ALTER TABLE public.user_ai_conversations ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Allow all access to user_ai_conversations"
+ON public.user_ai_conversations FOR ALL USING (true) WITH CHECK (true);
+
+-- --------------------------------------------------------------------
+-- 6. Setup Storage Bucket for Cropped Figures & Diagrams
 -- --------------------------------------------------------------------
 INSERT INTO storage.buckets (id, name, public) 
 VALUES ('figures', 'figures', true)

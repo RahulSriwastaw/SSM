@@ -21,18 +21,18 @@ test('a page with its scan offers the common corrections, the first row having t
 });
 
 test('the skipped-questions message uses the real count of the page', () => {
-  assert.match(byId(pageChatPresets(context({ questionCount: 7 })), 'skipped')!.message, /sirf 7 questions hain/);
-  assert.match(byId(pageChatPresets(context({ questionCount: 1 })), 'skipped')!.message, /sirf 1 question hain/);
+  assert.match(byId(pageChatPresets(context({ questionCount: 7 })), 'skipped')!.message, /only 7 questions/);
+  assert.match(byId(pageChatPresets(context({ questionCount: 1 })), 'skipped')!.message, /only 1 question\./);
   const empty = byId(pageChatPresets(context({ questionCount: 0 })), 'skipped')!.message;
-  assert.match(empty, /koi question nahi hai/);
-  assert.doesNotMatch(empty, /sirf 0/);
-  assert.match(byId(pageChatPresets(context({ questionCount: 7 })), 'count')!.message, /list ke 7 questions/);
+  assert.match(empty, /no questions in the list yet/);
+  assert.doesNotMatch(empty, /only 0/);
+  assert.match(byId(pageChatPresets(context({ questionCount: 7 })), 'count')!.message, /7 questions in my list/);
 });
 
 test('the missing-solution message names the questions, and says so plainly when none are known', () => {
   const named = byId(pageChatPresets(context({ withoutSolution: ['Q.6', 'Q.7', 'Q.9'] })), 'solutions')!.message;
   assert.match(named, /Q\.6, Q\.7, Q\.9/);
-  assert.match(named, /Hindi aur English/);
+  assert.match(named, /both Hindi and English/);
   assert.match(named, /option letter/);
   const none = byId(pageChatPresets(context()), 'solutions')!.message;
   assert.doesNotMatch(none, /Q\./);
@@ -40,7 +40,7 @@ test('the missing-solution message names the questions, and says so plainly when
   // a long list is cut, with the rest counted
   const many = Array.from({ length: 20 }, (_, i) => `Q.${i + 1}`);
   const cut = byId(pageChatPresets(context({ withoutSolution: many })), 'solutions')!.message;
-  assert.match(cut, /Q\.12 aur 8 aur/);
+  assert.match(cut, /Q\.12 and 8 more/);
   assert.doesNotMatch(cut, /Q\.13/);
   assert.ok(cut.length <= 520);
 });
@@ -53,10 +53,10 @@ test('without the original page only the corrections that work from the question
 
 test('passage problems have their own messages, and the chat AI is told how a passage and its language are kept', () => {
   const presets = pageChatPresets(context());
-  assert.match(byId(presets, 'passage')!.message, /passage.*scan se dekhkar poora, bina badle/);
-  assert.match(byId(presets, 'passage')!.message, /mat chhedna/);
-  assert.match(byId(presets, 'passage-language')!.message, /English paper ke passage ko Hindi mein translate/);
-  assert.match(byId(presets, 'passage-language')!.message, /dono fields mein wahi original text/);
+  assert.match(byId(presets, 'passage')!.message, /passage.*from the scan, complete and unchanged/);
+  assert.match(byId(presets, 'passage')!.message, /Do not touch/);
+  assert.match(byId(presets, 'passage-language')!.message, /English-paper passage was translated into Hindi/);
+  assert.match(byId(presets, 'passage-language')!.message, /both the Hindi and English fields must hold that same original text/);
   const prompt = pageChatPrompt(16, [], '', [], 'passage missing hai');
   assert.match(prompt, /passage, directions or data table goes at the start of the stem of every question that uses it/);
   assert.match(prompt, /original printed language in BOTH question_hi and question_en, never translate them/);
@@ -64,9 +64,9 @@ test('passage problems have their own messages, and the chat AI is told how a pa
 
 test('messages that ask for a change say what must stay as it is, and the informational ones change nothing', () => {
   const presets = pageChatPresets(context());
-  assert.match(byId(presets, 'symbols')!.message, /mat badalna/);
-  assert.match(byId(presets, 'count')!.message, /kuch badalna nahi/);
-  assert.match(byId(presets, 'figures')!.message, /khud mat badalna/);
-  assert.match(byId(presets, 'skipped')!.message, /dobara mat jodna/);
+  assert.match(byId(presets, 'symbols')!.message, /Do not change any other text/);
+  assert.match(byId(presets, 'count')!.message, /Do not change anything yet/);
+  assert.match(byId(presets, 'figures')!.message, /Do not change any figure yourself/);
+  assert.match(byId(presets, 'skipped')!.message, /Do not add again/);
   assert.match(byId(presets, 'answer')!.message, /✓/);
 });

@@ -220,6 +220,7 @@ export async function getHistoryItems(userId: string): Promise<HistoryItem[]> {
               id: item.id,
               user_id: uid,
               name: item.fileName,
+              original_name: item.fileName,
               created_at: item.timestamp,
               page_count: item.pagesCount,
               elements: item.elements || [],
@@ -258,7 +259,7 @@ export async function deleteHistoryItem(userId: string, id: string): Promise<voi
 
   if (!supabase || uid === 'guest') return;
   try {
-    Promise.resolve(supabase.from('user_history').delete().eq('id', id)).catch(() => {});
+    Promise.resolve(supabase.from('user_history').delete().eq('id', id).eq('user_id', uid)).catch(() => {});
   } catch (_) {}
 }
 
@@ -514,7 +515,7 @@ export async function deleteMocktestHistoryItem(userId: string, id: string): Pro
 
   if (!supabase || uid === 'guest') return;
   try {
-    Promise.resolve(supabase.from('user_mocktests').delete().eq('id', id)).catch(() => {});
+    Promise.resolve(supabase.from('user_mocktests').delete().eq('id', id).eq('user_id', uid)).catch(() => {});
   } catch (_) {}
 }
 

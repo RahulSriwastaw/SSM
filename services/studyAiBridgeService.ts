@@ -543,7 +543,7 @@ export async function extractWithStudyAiBridge(
     throw new BridgeError(
       isAvailable.state === 'error' && isAvailable.error
         ? isAvailable.error
-        : 'TextExtract Pro Bridge Extension se connect nahi ho pa raha hai. Kripya is page ko ek baar Refresh (F5) karein aur chrome://extensions par extension check karein.',
+        : 'Cannot connect to the TextExtract Pro Bridge extension. Refresh this page (F5) and check the extension at chrome://extensions.',
       // A disconnect can be the worker waking up late; a reload error needs the user.
       { retryable: isAvailable.state !== 'error', code: 'not_connected' }
     );
@@ -952,7 +952,7 @@ export async function captureFromStudyAiBridge(
 ): Promise<string> {
   const isAvailable = await pingStudyAiExtension(2000);
   if (!isAvailable.connected) {
-    throw new Error('TextExtract Pro Bridge Extension se connect nahi ho pa raha hai. Kripya is page ko F5 (Refresh) karein.');
+    throw new Error('Cannot connect to the TextExtract Pro Bridge extension. Refresh this page (F5).');
   }
 
   if (isAvailable.protocolVersion !== 2) throw new Error('Reload TextExtract Pro Bridge 2.5, then refresh this page.');

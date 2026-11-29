@@ -107,7 +107,7 @@ const AiHistoryDrawer: React.FC<AiHistoryDrawerProps> = ({
       const [convsRes, mtestsRes, explainsRes] = await Promise.allSettled([
         getHistoryItems(currentUid),
         getMocktestHistoryItems(currentUid),
-        getAllConversations(),
+        getAllConversations(currentUid),
       ]);
 
       const convs = convsRes.status === 'fulfilled' ? convsRes.value : [];
@@ -152,8 +152,8 @@ const AiHistoryDrawer: React.FC<AiHistoryDrawerProps> = ({
 
   const handleDeleteExplanation = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    if (confirm('Delete this AI explanation from this device?')) {
-      await deleteConversation(id);
+    if (confirm('Delete this AI explanation?')) {
+      await deleteConversation(id, currentUid);
       setConversations(prev => prev.filter(c => c.questionId !== id));
     }
   };
@@ -170,8 +170,8 @@ const AiHistoryDrawer: React.FC<AiHistoryDrawerProps> = ({
         setMocktestItems([]);
       }
     } else {
-      if (confirm('Are you sure you want to delete ALL AI explanation history on this device?')) {
-        await clearAllAiHistory();
+      if (confirm('Are you sure you want to delete ALL AI explanation history?')) {
+        await clearAllAiHistory(currentUid);
         setConversations([]);
       }
     }

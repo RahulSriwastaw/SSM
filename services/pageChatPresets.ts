@@ -32,75 +32,75 @@ const questions = (n: number) => `${n} question${n === 1 ? '' : 's'}`;
 
 export function pageChatPresets({ questionCount, withoutSolution, hasSource }: PagePresetContext): PagePreset[] {
   const named = withoutSolution.length > MAX_NAMED
-    ? `${withoutSolution.slice(0, MAX_NAMED).join(', ')} aur ${withoutSolution.length - MAX_NAMED} aur`
+    ? `${withoutSolution.slice(0, MAX_NAMED).join(', ')} and ${withoutSolution.length - MAX_NAMED} more`
     : withoutSolution.join(', ');
 
   // Presets that compare with the original page; without a scan the AI has nothing to compare with.
   const withSource: PagePreset[] = [
     {
-      id: 'skipped', label: 'Questions skip hue',
+      id: 'skipped', label: 'Skipped questions',
       message: questionCount
-        ? `Is page par jitne questions chhape hain, sabko upar se neeche tak ginke dekho. Abhi list mein sirf ${questions(questionCount)} hain. Jo question skip ho gaya hai use (printed number ke saath) scan se dekhkar add karo, options, answer aur solution ke saath. Jo question pehle se list mein hai use dobara mat jodna.`
-        : 'Abhi is page ki list mein koi question nahi hai. Page ke sabhi questions upar se neeche tak scan se dekhkar add karo, printed number, options, answer aur solution ke saath.',
+        ? `Count every question printed on this page from top to bottom. The list currently has only ${questions(questionCount)}. Add each skipped question from the scan with its printed number, options, answer and solution. Do not add again any question that is already in the list.`
+        : 'This page has no questions in the list yet. Add every question on the page from the scan, top to bottom, with its printed number, options, answer and solution.',
     },
     {
-      id: 'options', label: 'Options galat',
-      message: 'Kuch questions ke options galat ya aage-peeche ho gaye hain. Har question ke sabhi options ko scan se milao aur jo alag hain unhe sahi karo. Option ke aage ka (a)/(b)/(c)/(d) label text mein mat rakhna.',
+      id: 'options', label: 'Wrong options',
+      message: 'Some questions have wrong or out-of-order options. Compare every option of every question with the scan and correct the ones that differ. Do not keep the (a)/(b)/(c)/(d) label inside the option text.',
     },
     {
-      id: 'answer', label: 'Answer galat',
-      message: 'Har question ka answer scan se check karo: jis option ke saamne hara ✓ hai wahi sahi answer hai, laal ✗ wale galat hain. Jahan answer scan se alag ho use sahi karo, baaki mat chhedna.',
+      id: 'answer', label: 'Wrong answer',
+      message: 'Check every answer against the scan: the option with a green ✓ is the correct answer, options with a red ✗ are wrong. Correct any answer that differs from the scan and do not change anything else.',
     },
     {
       id: 'passage', label: 'Passage missing',
-      message: 'Kuch questions ke saath unka passage / directions / data nahi aaya hai. Page par jo passage (comprehension, cloze test, directions ya table/data) chhapa hai use scan se dekhkar poora, bina badle, un sabhi questions ke text ke shuru mein jodo jo us passage par based hain. Jo question pehle se passage ke saath hai use mat chhedna.',
+      message: 'Some questions are missing their passage, directions or data. Copy the passage printed on the page (comprehension, cloze test, directions or table/data) from the scan, complete and unchanged, to the start of every question based on it. Do not touch questions that already include their passage.',
     },
     {
-      id: 'passage-language', label: 'Passage ki bhasha galat', more: true,
-      message: 'Passage ki bhasha galat hai: English paper ke passage ko Hindi mein translate kar diya gaya hai (ya Hindi paper ke passage ko English mein). Passage wahi original bhasha mein rehna chahiye jo page par chhapi hai, aur language paper mein Hindi aur English dono fields mein wahi original text hona chahiye. Jahan passage galat bhasha mein hai use scan ke original text se badlo.',
+      id: 'passage-language', label: 'Passage language wrong', more: true,
+      message: 'The passage is in the wrong language: an English-paper passage was translated into Hindi (or a Hindi-paper passage into English). A passage must stay in the original language printed on the page, and in a language paper both the Hindi and English fields must hold that same original text. Replace any passage in the wrong language with the original text from the scan.',
     },
   ];
 
   const solutions: PagePreset = {
     id: 'solutions', label: 'Solution missing',
     message: withoutSolution.length
-      ? `In questions ka solution sahi nahi hai (sirf answer ya bahut chhota text hai): ${named}. Har ek ka poora step-by-step solution Hindi aur English dono mein likho. Solution mein option letter (A/B/C/D) mat likhna.`
-      : 'Jin questions ka solution missing hai ya sirf answer likha hai, unka poora step-by-step solution Hindi aur English dono mein likho. Solution mein option letter (A/B/C/D) mat likhna.',
+      ? `These questions have no proper solution (only the answer or very short text): ${named}. Write a complete step-by-step solution for each in both Hindi and English. Do not write the option letter (A/B/C/D) in the solution.`
+      : 'For every question whose solution is missing or only states the answer, write a complete step-by-step solution in both Hindi and English. Do not write the option letter (A/B/C/D) in the solution.',
   };
 
   const rest: PagePreset[] = [
     ...(hasSource ? [{
-      id: 'incomplete', label: 'Question adhoora', more: true,
-      message: 'Kuch questions ka text ya options adhoora ya kata hua hai. Scan se dekhkar unhe poora karo. Jo saaf padha na jaye use guess mat karna.',
+      id: 'incomplete', label: 'Incomplete question', more: true,
+      message: 'Some question texts or options are incomplete or cut off. Complete them from the scan. Do not guess anything that cannot be read clearly.',
     }] : []),
     {
-      id: 'symbols', label: 'Faltu symbols', more: true,
-      message: 'Questions aur options se page ke faltu nishaan hata do: akela "/", "Ans", ✓ ✗ ke nishaan aur option ke aage ke (a)/(b)/(c)/(d) label. Baaki text bilkul mat badalna.',
+      id: 'symbols', label: 'Stray symbols', more: true,
+      message: 'Remove stray page marks from questions and options: a lone "/", "Ans", ✓ ✗ marks and (a)/(b)/(c)/(d) labels in front of options. Do not change any other text.',
     },
     {
       id: 'language', label: 'Hindi/English mix', more: true,
-      message: 'Hindi wale fields mein sirf Hindi aur English wale fields mein sirf English rakho (options aur solution mein bhi). Jahan ek hi field mein dono bhasha mili hui hain unhe alag-alag karo. English ya Hindi language ke papers mein dono fields mein original bhasha hi rehni chahiye.',
+      message: 'Keep only Hindi in the Hindi fields and only English in the English fields (options and solutions too). Where one field mixes both languages, split them. In English or Hindi language papers both fields must keep the original language.',
     },
     {
-      id: 'numbers', label: 'Question number galat', more: true,
-      message: 'Question ke numbers (printed reference) page par chhape numbers ke hisaab se aur usi order mein sahi karo.',
+      id: 'numbers', label: 'Wrong question numbers', more: true,
+      message: 'Correct the question numbers (printed reference) to match the numbers printed on the page, in the same order.',
     },
     {
       id: 'duplicates', label: 'Duplicate questions', more: true,
-      message: 'Agar koi question is page par do baar aa gaya hai to extra copy hata do. Sirf dusri copy remove karo, pehli rehne do.',
+      message: 'If any question appears twice on this page, remove the extra copy. Remove only the second copy and keep the first.',
     },
     {
-      id: 'math', label: 'Formula/symbol galat', more: true,
-      message: 'Questions aur options ke formulas, math symbols aur special characters ko dekhkar sahi karo (LaTeX theek karo). Jo text sahi hai use mat badalna.',
+      id: 'math', label: 'Wrong formula/symbol', more: true,
+      message: 'Check and correct formulas, math symbols and special characters in questions and options (fix the LaTeX). Do not change text that is already correct.',
     },
     ...(hasSource ? [
       {
-        id: 'count', label: 'Kitne questions hain?', more: true,
-        message: `Is page par kul kitne questions hain aur unke printed numbers kya hain? Meri list ke ${questions(questionCount)} se milao aur batao kaun se numbers missing hain. Abhi kuch badalna nahi, sirf batao.`,
+        id: 'count', label: 'How many questions?', more: true,
+        message: `How many questions are on this page in total, and what are their printed numbers? Compare with the ${questions(questionCount)} in my list and tell me which numbers are missing. Do not change anything yet; only report.`,
       },
       {
-        id: 'figures', label: 'Figure wale questions', more: true,
-        message: 'Is page ke kaun se questions mein figure ya diagram hai? Sirf question number batao. Figure ko khud mat badalna.',
+        id: 'figures', label: 'Questions with figures', more: true,
+        message: 'Which questions on this page have a figure or diagram? Reply with the question numbers only. Do not change any figure yourself.',
       },
     ] : []),
   ];

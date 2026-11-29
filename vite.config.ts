@@ -9,6 +9,7 @@ export default defineConfig(({ mode }) => {
       server: {
         port: 3001,
         host: '0.0.0.0',
+        fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/.social-data/**'] },
       },
       plugins: [
         react(),

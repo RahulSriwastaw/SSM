@@ -151,7 +151,7 @@ export function MocktestPageChat({ page, items, history, engine, provider, model
         </div>
         <form className="flex gap-2 p-3" onSubmit={e => { e.preventDefault(); void send(); }}>
           <textarea ref={box} autoFocus rows={2} className="input flex-1" aria-label="Message for this page" value={draft}
-            placeholder="Jaise, Q2 aur Q3 scan se dekhkar add karo" onChange={e => setDraft(e.target.value)}
+            placeholder="e.g. Add Q2 and Q3 from the scan" onChange={e => setDraft(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); } }} />
           <button className="btn btn-primary self-end" disabled={sending || busy || !!proposal || !draft.trim()}><Send /> Send</button>
         </form>

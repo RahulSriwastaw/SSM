@@ -1,8 +1,11 @@
 import { registerQuestionBank, personalImages } from './questionBank.js';
 import { registerDriveOAuth } from './driveOAuth.js';
+import { registerSocialRoutes } from './socialRoutes.js';
+import { socialDb } from './socialStore.js';
+import { socialPlanPrompt, sanitizeSocialPlan, validateSocialDraft, isSocialStatusRequest, socialActivitySummary, socialVariantsPrompt, sanitizeSocialVariants, staggerSchedule } from '../services/socialMedia.js';
 import { registerAdminRoutes } from './adminRoutes.js';
 import { saveQuestions } from './questionSheet.js';
-import { uploadDriveFigure } from './driveFigures.js';
+import { uploadDriveFigure, safeFigureSvg } from './driveFigures.js';
 import { resolveClaudeModel } from './claudeModelSelection.js';
 import { pageChatPrompt } from '../services/pageChat.js';
 import { designChatPrompt, type DesignChatTurn } from '../services/designChat.js';
@@ -447,6 +450,7 @@ app.put('/api/admin/models', requireAdmin, async (req, res) => {
 // ---------------------------------------------------------------------------
 
 registerDriveOAuth(app, requireAdmin);
+registerSocialRoutes(app, requireUser);
 
 // GET /api/admin/me — confirms admin access
 app.get('/api/admin/me', requireAdmin, (req, res) => {
@@ -2878,6 +2882,110 @@ function salvageDesignOps(raw: string): unknown[] {
 // POST /api/design-chat — Design Studio: the AI answers with design operations
 // (theme / block styles / pagination), never with a rewritten document.
 // ---------------------------------------------------------------------------
+app.post('/api/social/plan', requireUser, usageMiddleware('social-plan'), async (req, res) => {
+  let stage: 'draft' | 'accounts' | 'ai' | 'parse' | 'plan' | 'variants' = 'draft';
+  try {
+    const request = req.body?.request;
+    if (typeof request !== 'string' || !request.trim() || request.length > 3000) return res.status(400).json({ error: 'Enter an instruction up to 3,000 characters.' });
+    const draft = validateSocialDraft(req.body.draft);
+    stage = 'accounts';
+    const timezone = typeof req.body.timezone === 'string' ? req.body.timezone : 'Asia/Kolkata';
+    try { new Intl.DateTimeFormat('en', { timeZone: timezone }).format(); }
+    catch { return res.status(400).json({ error: 'Invalid timezone.' }); }
+    const uid = res.locals.user.uid;
+    const [result, activity] = socialDb ? await Promise.all([
+      socialDb.from('social_accounts').select('id,name,platform,active,external_id,username').eq('owner_uid', uid).eq('active', true),
+      socialDb.from('social_deliveries').select('status,scheduled_at,published_at,error').eq('owner_uid', uid).order('created_at', { ascending: false }).limit(50),
+    ]) : [{ data: [], error: true }, { data: [], error: true }];
+    if (result.error && (result.error as any).code && (result.error as any).code !== 'PGRST205') return res.status(503).json({ error: 'Account lookup failed. Try again after refreshing the workspace.' });
+    const accounts = (result.error ? [] : result.data) as any;
+    if (isSocialStatusRequest(request)) return res.json({ ...sanitizeSocialPlan({ action: 'status', reply: socialActivitySummary(activity.error ? null : activity.data) }, draft, accounts), blockers: [] });
+    const history = (Array.isArray(req.body.history) ? req.body.history : []).slice(-8)
+      .filter((t: any) => t && ['user','assistant'].includes(t.role) && typeof t.text === 'string')
+      .map((t: any) => ({ role: t.role, text: t.text.slice(0, 2000) }));
+    const attachedVideo = req.body.attachedVideo && typeof req.body.attachedVideo.name === 'string' ? { name: req.body.attachedVideo.name.slice(0, 200), uploaded: !!draft.asset_id } : null;
+    const prompt = socialPlanPrompt(request.trim(), draft, accounts, new Date().toISOString(), timezone, { history, attachedVideo, workspaceReady: !result.error, recentActivity: activity.error ? null : activity.data });
+    // One retry when the answer cannot be read (for example cut off mid-JSON); the second try is stricter.
+    let parsed: any = null;
+    for (let attempt = 0; attempt < 2 && !parsed; attempt++) {
+      stage = 'ai';
+      const raw = await runAIAction(client => callGeminiWithFallback(client, getPrimaryModel(), getFallbackModel(),
+        [{ text: attempt ? `${prompt}\nReturn one compact JSON object only. Keep reply under 400 characters and caption under 1500 characters.` : prompt }],
+        { temperature: 0.2, maxOutputTokens: 8000, responseMimeType: 'application/json' }, 'social-plan'), getUserKey(req));
+      stage = 'parse';
+      try { const candidate = safeParseAiJsonObject(raw); if (typeof candidate?.reply === 'string' && candidate.reply.trim()) parsed = candidate; }
+      catch { /* retry once */ }
+      if (!parsed) console.warn(`[social-plan] unreadable AI answer (attempt ${attempt + 1}, ${typeof raw === 'string' ? raw.length : 0} chars)`);
+    }
+    if (!parsed) throw new Error('AI ka jawab padha nahi ja saka (adhura ya galat format). Command thoda chhota karke dobara bhejein.');
+    stage = 'plan';
+    const plan = sanitizeSocialPlan(parsed, draft, accounts);
+    // "Har account ke liye alag" → write a separate version for every selected account.
+    stage = 'variants';
+    if (plan.per_account && plan.action !== 'status' && plan.action !== 'connect' && plan.account_ids.length) {
+      const base = { ...draft, title: plan.title, caption: plan.caption, youtube_tags: plan.youtube_tags, account_ids: plan.account_ids };
+      const written = await generateSocialVariants(req, base, accounts.filter((a: any) => plan.account_ids.includes(a.id)), request);
+      plan.variants = { ...(plan.variants || {}), ...written };
+    }
+    if (plan.stagger_minutes && plan.account_ids.length > 1) {
+      const times = staggerSchedule(plan.account_ids, plan.scheduled_at || new Date(Date.now() + 5 * 60000).toISOString(), plan.stagger_minutes);
+      plan.variants = Object.fromEntries(plan.account_ids.map(id => [id, { ...(plan.variants?.[id] || {}), scheduled_at: times[id] }]));
+      plan.scheduled_at = times[plan.account_ids[0]];
+    }
+    const blockers: string[] = [];
+    if (plan.needs_clarification) blockers.push('AI needs a clarification. Reply to its question before running this plan.');
+    if (result.error) blockers.push('Workspace setup is incomplete. AI can prepare content, but account connections and scheduling need the social database setup.');
+    if (!accounts.length && plan.action !== 'status') blockers.push('Connect a social account before running a publishing plan.');
+    if (attachedVideo && !draft.asset_id) blockers.push('Your video is attached locally. Upload it after workspace setup before publishing.');
+    if (plan.action === 'connect' && !plan.connect_platform) { plan.action = 'draft'; blockers.push('Choose Telegram, YouTube, Facebook or Instagram to connect.'); }
+    res.json({ ...plan, blockers });
+  } catch (e: any) {
+    // Say which step failed so the user (and the server log) can tell an AI outage from a bad draft.
+    const detail = String(e?.message || '').replace(/(sk-|AIza|EAA)[A-Za-z0-9_-]+/g, '…').slice(0, 240);
+    console.warn(`[social-plan] failed at ${stage}: ${detail}`);
+    const reason = stage === 'draft' ? `Draft check failed: ${detail}`
+      : stage === 'ai' ? `AI service did not answer (${/quota|429|rate|exhaust/i.test(detail) ? 'limit reached — try again in a minute' : /key|auth|401|403/i.test(detail) ? 'AI key problem — check the AI connection' : 'temporary error'}).`
+      : detail || 'Unexpected error.';
+    res.status(500).json({ error: `AI planning failed: ${reason} Your draft is unchanged.` });
+  }
+});
+
+/**
+ * Writes a unique title / caption / YouTube tags for each account. Accounts go to the AI in
+ * batches of four (three batches at a time) so every answer stays complete and fast.
+ * Accounts the AI skipped simply keep the shared content.
+ */
+async function generateSocialVariants(req: express.Request, draft: any, accounts: any[], request: string) {
+  const batches: any[][] = [];
+  for (let i = 0; i < accounts.length; i += 4) batches.push(accounts.slice(i, i + 4));
+  const out: Record<string, any> = {};
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(3, batches.length) }, async () => {
+    while (next < batches.length) {
+      const batch = batches[next++];
+      try {
+        const raw = await runAIAction(client => callGeminiWithFallback(client, getPrimaryModel(), getFallbackModel(),
+          [{ text: socialVariantsPrompt(draft, batch, accounts, request) }], { temperature: 0.7, maxOutputTokens: 8000, responseMimeType: 'application/json' }, 'social-variants'), getUserKey(req));
+        Object.assign(out, sanitizeSocialVariants(safeParseAiJsonObject(raw), batch, !!draft.asset_id));
+      } catch { /* this batch keeps the shared content */ }
+    }
+  }));
+  return out;
+}
+app.post('/api/social/variants', requireUser, usageMiddleware('social-plan'), async (req, res) => {
+  try {
+    const draft = validateSocialDraft(req.body?.draft);
+    if (!draft.account_ids.length) return res.status(400).json({ error: 'Select the accounts first.' });
+    if (!draft.title && !draft.caption && !draft.transcript) return res.status(400).json({ error: 'Add a title, caption or source text first.' });
+    const result = socialDb ? await socialDb.from('social_accounts').select('id,name,platform,active,external_id,username').eq('owner_uid', res.locals.user.uid).eq('active', true) : { data: [], error: true };
+    const accounts = (result.error ? [] : result.data as any[]).filter(a => draft.account_ids.includes(a.id));
+    const request = typeof req.body?.request === 'string' ? req.body.request.slice(0, 1000) : 'Write a unique SEO version for each account.';
+    const variants = await generateSocialVariants(req, draft, accounts, request);
+    if (!Object.keys(variants).length) return res.status(502).json({ error: 'AI could not write per-account versions this time. Try again.' });
+    res.json({ variants, written: Object.keys(variants).length, requested: accounts.length });
+  } catch (e) { res.status(400).json({ error: e instanceof Error ? e.message : 'Could not write per-account versions.' }); }
+});
+
 app.post('/api/design-chat', requireUser, usageMiddleware('design-chat'), async (req, res) => {
   const { outline, theme, layout, history, request, scopePageId, fullText, part, lesson, claudeModel, geminiModel } = req.body || {};
   const outlineSize = Array.isArray(outline) ? JSON.stringify(outline).length : 0;
@@ -3298,6 +3406,34 @@ app.post('/api/question-sheet', requireUser, async (req, res) => {
   }
 });
 
+async function uploadSupabaseFigure(uid: string, imageData: string, filename: string, svg?: string) {
+  if (!adminDb) throw new Error('Supabase storage is not configured.');
+  const match = imageData.match(/^data:(image\/(?:png|jpeg));base64,(.+)$/i);
+  if (!match) throw new Error('Invalid figure image.');
+  const mimeType = match[1].toLowerCase();
+  const ext = mimeType === 'image/jpeg' ? 'jpg' : 'png';
+  const buffer = Buffer.from(match[2], 'base64');
+  const safeBase = filename.replace(/[^a-zA-Z0-9._-]/g, '_') || ('figure-' + crypto.randomUUID());
+  const folder = (uid || 'anonymous').replace(/[^a-zA-Z0-9._-]/g, '_');
+  const objectPath = `${folder}/${safeBase}.${ext}`;
+
+  const bucket = adminDb.storage.from('figures');
+  let uploadRes = await bucket.upload(objectPath, buffer, { contentType: mimeType, upsert: true });
+  if (uploadRes.error && /not found|does not exist/i.test(uploadRes.error.message)) {
+    await adminDb.storage.createBucket('figures', { public: true }).catch(() => {});
+    uploadRes = await bucket.upload(objectPath, buffer, { contentType: mimeType, upsert: true });
+  }
+  if (uploadRes.error) throw new Error(uploadRes.error.message || 'Supabase figure upload failed.');
+
+  if (svg) {
+    const svgPath = `${folder}/${safeBase}.svg`;
+    await bucket.upload(svgPath, Buffer.from(safeFigureSvg(svg), 'utf8'), { contentType: 'image/svg+xml', upsert: true }).catch(() => {});
+  }
+
+  const { data } = bucket.getPublicUrl(objectPath);
+  return { url: data.publicUrl, filename, storageProvider: 'Supabase Storage', isCloud: true };
+}
+
 app.post('/api/upload-figure', requireUser, async (req, res) => {
   try {
     const { imageData, svg, filename } = req.body;
@@ -3306,10 +3442,18 @@ app.post('/api/upload-figure', requireUser, async (req, res) => {
         (svg != null && (typeof svg !== 'string' || svg.length > 100000 || !/^\s*<svg\b/.test(svg))))
       return res.status(400).json({ error: 'Invalid figure or file too large.' });
     const name = typeof filename === 'string' ? filename.slice(0, 180) : 'figure-' + crypto.randomUUID();
-    const destination = res.locals.user.uid === 'anonymous' ? undefined : await personalImages(res.locals.user.uid);
-    return res.json(await uploadDriveFigure(imageData, name, svg, destination));
+    const uid = res.locals.user.uid;
+    const destination = uid === 'anonymous' ? undefined : await personalImages(uid).catch(() => undefined);
+    try {
+      return res.json(await uploadDriveFigure(imageData, name, svg, destination));
+    } catch (driveErr) {
+      if (adminDb) {
+        return res.json(await uploadSupabaseFigure(uid, imageData, name, svg));
+      }
+      throw driveErr;
+    }
   } catch (error) {
-    return res.status(502).json({ error: error instanceof Error ? error.message : 'Drive upload failed.' });
+    return res.status(502).json({ error: error instanceof Error ? error.message : 'Figure upload failed.' });
   }
 });
 
