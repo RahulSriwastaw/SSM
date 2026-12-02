@@ -29,6 +29,34 @@ function ToolCard({ tool, onOpen }: { tool: ToolInfo; onOpen: (tool: ToolInfo) =
   );
 }
 
+const BENTO = ['social-manager', 'mcq-extractor', 'csv-converter', 'text-converter', 'design-studio', 'qa-stitcher', 'pdf-splitter'];
+const CATEGORY_LABEL: Record<string, string> = { exam: 'text-amber-300', documents: 'text-sky-300', social: 'text-accent-light' };
+
+function BentoTile({ tool, size, onOpen }: { tool: ToolInfo; size: 'hero' | 'large' | 'small'; onOpen: (tool: ToolInfo) => void }) {
+  const cat = categoryOf(tool);
+  if (size === 'small') return (
+    <motion.button variants={fadeUp} type="button" onClick={() => onOpen(tool)}
+      className="group card p-5 col-span-1 lg:col-span-3 text-left flex flex-col gap-2 min-h-[150px] transition-all hover:border-accent/50 hover:bg-white/[0.07] hover:-translate-y-0.5">
+      <span className={`[&>svg]:w-5 [&>svg]:h-5 ${CATEGORY_LABEL[tool.category]}`}><tool.Icon /></span>
+      <span className="mt-auto font-semibold text-ink">{tool.title}</span>
+      <span className="text-[13px] text-ink-3 leading-snug line-clamp-2">{tool.desc}</span>
+    </motion.button>
+  );
+  return (
+    <motion.button variants={fadeUp} type="button" onClick={() => onOpen(tool)}
+      className={`group card relative overflow-hidden p-7 col-span-2 text-left flex flex-col gap-3 min-h-[260px] transition-all hover:border-accent/50 hover:-translate-y-0.5 ${size === 'hero' ? 'lg:col-span-7' : 'lg:col-span-5'}`}>
+      {size === 'hero' && <span className="absolute -right-16 -top-16 w-56 h-56 rounded-full bg-aurora-pink/25 blur-3xl pointer-events-none" />}
+      <span className="flex items-center justify-between">
+        <span className={`text-xs font-semibold tracking-[0.1em] uppercase ${CATEGORY_LABEL[tool.category]}`}>{cat.title}</span>
+        <span className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center transition-transform group-hover:rotate-[-45deg]"><ArrowRight className="w-4 h-4" /></span>
+      </span>
+      <span className={`mt-auto font-display font-semibold tracking-[-0.02em] text-ink ${size === 'hero' ? 'text-3xl' : 'text-2xl'}`}>{tool.title}</span>
+      <span className="text-ink-2 leading-relaxed max-w-md">{tool.desc}</span>
+      <span className="badge badge-neutral self-start">{tool.output}</span>
+    </motion.button>
+  );
+}
+
 /** Signed-in home: find a tool fast, reopen recent ones, browse by category. */
 export default function HomePage({ userName, onOpenTool }: { userName?: string | null; onOpenTool: (tool: ToolInfo) => void }) {
   const [query, setQuery] = useState('');
@@ -58,7 +86,7 @@ export default function HomePage({ userName, onOpenTool }: { userName?: string |
           </label>
           <div className="flex flex-wrap justify-center gap-2 mt-5">
             {TOOL_CATEGORIES.map(cat => (
-              <a key={cat.id} href={`#${cat.id}`} className="rounded-full border border-line bg-white/[0.045] px-3.5 py-1.5 text-[13px] text-ink-2 hover:text-ink hover:border-line-strong transition-colors" onClick={() => setQuery('')}>{cat.title}</a>
+              <button key={cat.id} type="button" className="rounded-full border border-line bg-white/[0.045] px-3.5 py-1.5 text-[13px] text-ink-2 hover:text-ink hover:border-line-strong transition-colors" onClick={() => setQuery(cat.title)}>{cat.title}</button>
             ))}
           </div>
         </section>
@@ -86,20 +114,12 @@ export default function HomePage({ userName, onOpenTool }: { userName?: string |
               </section>
             )}
 
-            {TOOL_CATEGORIES.map(cat => (
-              <section key={cat.id} id={cat.id} className="mb-10 scroll-mt-20">
-                <div className="flex items-end justify-between gap-3 mb-4 pb-3 border-b border-line">
-                  <div>
-                    <h2 className="font-display text-xl font-bold tracking-tight">{cat.title}</h2>
-                    <p className="text-sm text-ink-3 mt-0.5">{cat.desc}</p>
-                  </div>
-                  <span className="text-xs text-ink-3">{(n => `${n} tool${n === 1 ? '' : 's'}`)(TOOLS.filter(t => t.category === cat.id).length)}</span>
-                </div>
-                <motion.div variants={stagger} initial="hidden" whileInView="visible" viewport={{ once: true, margin: '-40px' }} className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {TOOLS.filter(t => t.category === cat.id).map(tool => <ToolCard key={tool.id} tool={tool} onOpen={onOpenTool} />)}
-                </motion.div>
-              </section>
-            ))}
+            {/* Bento: the two main tools large, the rest as compact tiles */}
+            <motion.section variants={stagger} initial="hidden" animate="visible" aria-label="All tools" className="grid grid-cols-2 lg:grid-cols-12 gap-3.5">
+              {BENTO.map(id => TOOLS.find(t => t.id === id)).filter((t): t is ToolInfo => !!t).map((tool, i) => (
+                <BentoTile key={tool.id} tool={tool} size={i === 0 ? 'hero' : i === 1 ? 'large' : 'small'} onOpen={onOpenTool} />
+              ))}
+            </motion.section>
           </>
         )}
       </main>

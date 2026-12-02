@@ -60,10 +60,10 @@ export default function SocialCommandCenter(props: Props) {
   // Grow the message box with its content (up to ~8 lines).
   useEffect(() => { const el = textarea.current; if (el) { el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, 220)}px`; } }, [props.instruction]);
 
-  return <div className="grid xl:grid-cols-[minmax(0,1fr)_320px] gap-5 items-start">
-    <section className="card overflow-hidden flex flex-col h-[calc(100vh-12.5rem)] min-h-[560px]" aria-label="AI Command Center">
+  return <div className="grid xl:grid-cols-[minmax(0,1fr)_300px] gap-6 items-start">
+    <section className="rounded-[28px] border border-line bg-white/[0.025] backdrop-blur-xl overflow-hidden flex flex-col h-[calc(100vh-11rem)] min-h-[560px]" aria-label="AI Command Center">
       <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5" aria-live="polite" aria-label="Command conversation">
-        {!turns.length && <div className="max-w-2xl mx-auto pt-4 sm:pt-8">
+        {!turns.length && <div className="max-w-2xl mx-auto pt-6 sm:pt-16 text-center flex flex-col items-center [&_.flex-wrap]:justify-center">
           <div className="flex items-center gap-3 mb-3"><span className="w-10 h-10 rounded-2xl aurora-bg text-on-accent flex items-center justify-center"><Sparkles className="w-5 h-5" /></span><span className="badge badge-accent">Hindi + English · voice</span></div>
           <h2 className="text-3xl sm:text-4xl font-display font-semibold tracking-[-0.03em] leading-tight">What shall we <span className="font-serif-italic aurora-text text-[1.1em]">publish</span> today?</h2>
           <p className="text-sm text-ink-3 mt-2 leading-relaxed">Attach a video or transcript and describe what you need in your own words. AI prepares the caption, channels and time — you approve with one click.</p>
@@ -97,7 +97,7 @@ export default function SocialCommandCenter(props: Props) {
         <div ref={end} />
       </div>
       {/* Composer: always visible at the bottom; files can be dropped anywhere on it */}
-      <div className="p-3 sm:p-4 border-t border-line bg-canvas/40" onDragOver={e => { e.preventDefault(); if (!busy) setDragging(true); }} onDragLeave={() => setDragging(false)} onDrop={e => { e.preventDefault(); setDragging(false); if (!busy) props.onFiles(e.dataTransfer.files); }}>
+      <div className="p-3 sm:p-5 max-w-3xl w-full mx-auto" onDragOver={e => { e.preventDefault(); if (!busy) setDragging(true); }} onDragLeave={() => setDragging(false)} onDrop={e => { e.preventDefault(); setDragging(false); if (!busy) props.onFiles(e.dataTransfer.files); }}>
         <form onSubmit={e => { e.preventDefault(); props.onSend(); }} className={`rounded-3xl border bg-white/[0.05] backdrop-blur-xl transition-colors ${dragging ? 'border-accent ring-2 ring-accent/25' : 'border-line-strong focus-within:border-accent'}`}>
           {(asset || props.stagedVideoName || draft.transcript) && <div className="flex flex-wrap gap-2 px-3 pt-3">{(asset || props.stagedVideoName) && <span className="badge badge-info max-w-full"><Video className="w-3 h-3" /><span className="truncate max-w-60">{asset?.name || props.stagedVideoName}{!asset ? ' · ready to upload' : ''}</span><button type="button" aria-label="Remove attached video" disabled={!!busy} onClick={props.onRemoveVideo}><X className="w-3 h-3" /></button></span>}{draft.transcript && <span className="badge badge-neutral"><FileText className="w-3 h-3" />Transcript · {draft.transcript.length.toLocaleString()} chars</span>}</div>}
           <textarea ref={textarea} rows={2} aria-label="Message AI Command Center" className="w-full resize-none bg-transparent px-4 pt-3 pb-1 text-sm leading-relaxed text-ink placeholder:text-[#6B7385] outline-none" value={props.instruction} maxLength={3000} disabled={!!busy}
@@ -112,7 +112,7 @@ export default function SocialCommandCenter(props: Props) {
                 {props.aiModels.map(o => <option key={o.id} value={o.id} disabled={!o.available}>{o.label}{o.available ? '' : ' — no key'}</option>)}
               </select></label>}
             <span className="text-[11px] text-ink-3 ml-1 hidden lg:inline">{props.voice ? 'Listening in Hindi…' : 'Enter to send · Shift+Enter for a new line'}</span>
-            <button className="btn btn-primary btn-sm ml-auto" disabled={!!busy || !props.instruction.trim() || props.voice} aria-label="Send command"><ArrowUp className="w-4 h-4" /><span className="hidden sm:inline">Send</span></button>
+            <button className="btn btn-primary btn-icon ml-auto !w-11 !h-11 !rounded-2xl" disabled={!!busy || !props.instruction.trim() || props.voice} aria-label="Send command" title="Send"><ArrowUp className="!w-5 !h-5" /></button>
           </div>
         </form>
       </div>
@@ -120,8 +120,8 @@ export default function SocialCommandCenter(props: Props) {
 
     {/* Work plan: what will be published, where and when */}
     <aside className="space-y-4 xl:sticky xl:top-20">
-      <section className="card overflow-hidden">
-        <div className="px-4 py-3 border-b border-line flex items-center justify-between gap-2"><h2 className="font-semibold text-sm">Current work plan</h2><button aria-label="Open in post editor" title="Open in post editor" className="btn btn-ghost btn-xs btn-icon" onClick={props.onEditor}><Settings2 /></button></div>
+      <section className="card overflow-hidden rounded-[24px]">
+        <div className="px-4 py-3 border-b border-line flex items-center justify-between gap-2"><h2 className="font-semibold text-sm">Work plan</h2><button aria-label="Open in post editor" title="Open in post editor" className="btn btn-ghost btn-xs btn-icon" onClick={props.onEditor}><Settings2 /></button></div>
         {draft.title || draft.caption ? <div className="p-4 space-y-4">
           <div><p className="field-label">Post</p><h3 className="text-sm font-semibold leading-snug">{draft.title || 'Untitled post'}</h3><p className="text-xs whitespace-pre-wrap text-ink-3 mt-1.5 max-h-32 overflow-auto leading-relaxed">{draft.caption || 'Caption not prepared yet.'}</p></div>
           {(asset || props.stagedVideoName) && <div><p className="field-label">Video</p><p className="text-xs flex items-center gap-1.5 text-ink-2"><Video className="w-3.5 h-3.5 shrink-0" /><span className="truncate">{asset?.name || props.stagedVideoName}</span></p></div>}

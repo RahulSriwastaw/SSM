@@ -342,43 +342,35 @@ export default function SocialMediaManager() {
   const attention = data.deliveries.filter(d => d.status === 'failed' || d.status === 'uncertain').length;
 
   return <main className="max-w-[1480px] mx-auto px-4 sm:px-6 lg:px-8 py-5 lg:py-7 text-ink">
-    <div className="grid lg:grid-cols-[236px_minmax(0,1fr)] gap-5 lg:gap-7 items-start">
-      {/* Workspace navigation: a sidebar on desktop, a scrollable tab row on small screens */}
-      <aside className="lg:sticky lg:top-20 space-y-4 min-w-0">
-        <div className="hidden lg:flex items-center gap-2.5 px-1">
-          <span className="w-9 h-9 rounded-xl bg-fuchsia-400/10 border border-fuchsia-400/25 text-fuchsia-300 flex items-center justify-center"><Share2 className="w-4 h-4" /></span>
-          <div className="min-w-0"><p className="font-display font-bold leading-tight">Social Manager</p><p className="text-[11px] text-ink-3">AI publishing workspace</p></div>
-        </div>
-        <nav aria-label="Social workspace" className="flex lg:flex-col gap-1 overflow-x-auto [scrollbar-width:none] -mx-1 px-1 lg:mx-0 lg:px-0">
+    <div className="grid lg:grid-cols-[68px_minmax(0,1fr)] gap-5 lg:gap-7 items-start">
+      {/* Workspace navigation: a glass icon rail on desktop, a scrollable pill row on small screens */}
+      <aside className="lg:sticky lg:top-20 min-w-0">
+        <nav aria-label="Social workspace" className="card p-2 flex lg:flex-col gap-1.5 overflow-x-auto [scrollbar-width:none] lg:items-center">
           {tabs.map(({ id, label, icon: Icon, count }) => (
-            <button key={id} aria-current={view === id ? 'page' : undefined} onClick={() => setView(id)}
-              className={`shrink-0 flex items-center gap-2.5 h-10 px-3 rounded-lg text-[13px] font-semibold transition-colors whitespace-nowrap ${view === id ? 'bg-accent/12 text-ink ring-1 ring-accent/35' : 'text-ink-2 hover:bg-surface-2 hover:text-ink'}`}>
-              <Icon className={`w-4 h-4 ${view === id ? 'text-accent' : ''}`} />
-              <span className="lg:flex-1 text-left">{label}</span>
-              {!!count && <span className={`min-w-5 h-5 px-1.5 rounded-full text-[10.5px] font-bold flex items-center justify-center ${id === 'queue' ? 'bg-accent text-on-accent' : 'bg-surface-3 text-ink-2'}`}>{count}</span>}
+            <button key={id} aria-current={view === id ? 'page' : undefined} onClick={() => setView(id)} title={label} aria-label={label}
+              className={`relative shrink-0 flex items-center justify-center gap-2 h-11 px-3 lg:px-0 lg:w-11 rounded-2xl text-[13px] font-semibold transition-all whitespace-nowrap ${view === id ? 'aurora-bg text-on-accent shadow-[0_6px_20px_rgb(139_124_255/0.35)]' : 'text-ink-2 hover:bg-white/[0.07] hover:text-ink'}`}>
+              <Icon className="w-[18px] h-[18px]" />
+              <span className="lg:hidden">{label}</span>
+              {!!count && <span className={`lg:absolute lg:-top-1 lg:-right-1 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-bold flex items-center justify-center ring-2 ring-canvas ${id === 'queue' ? 'bg-aurora-pink text-on-accent' : 'bg-surface-3 text-ink-2'}`}>{count}</span>}
             </button>
           ))}
         </nav>
-        <div className="hidden lg:block card p-4 space-y-3">
-          <div className="grid grid-cols-2 gap-2">
-            {stats.map(([label, value, target]) => <button key={label} onClick={() => setView(target as View)} className="rounded-lg bg-surface-2 border border-line p-2.5 text-left hover:border-line-strong"><p className="text-lg font-bold leading-none">{value}</p><p className="text-[11px] text-ink-3 mt-1">{label}</p></button>)}
-          </div>
-          <div className="space-y-1.5 text-xs pt-1">
-            <p className="flex items-center gap-2"><span className={`dot ${data.setup.scheduler ? 'text-success' : 'text-warning'}`} />{data.setup.scheduler ? 'Scheduler online' : 'Scheduler offline'}</p>
-            <p className="flex items-center gap-2"><span className={`dot ${data.setup.database ? 'text-success' : 'text-warning'}`} />{data.setup.database ? 'Workspace ready' : 'Setup needed'}</p>
-            {attention > 0 && <button onClick={() => { setQueueFilter('failed'); setView('queue'); }} className="flex items-center gap-2 text-danger hover:underline"><AlertCircle className="w-3.5 h-3.5" />{attention} need{attention === 1 ? 's' : ''} attention</button>}
-          </div>
-        </div>
       </aside>
 
       <div className="min-w-0">
-        <header className="flex flex-wrap gap-3 items-start justify-between mb-5">
-          <div className="min-w-0">
-            <h1 className="text-2xl font-bold font-display flex items-center gap-2.5"><current.icon className="w-6 h-6 text-accent" />{current.label}</h1>
-            <p className="text-ink-3 text-sm mt-1 max-w-2xl">{current.hint}</p>
-          </div>
-          <div className="flex gap-2 items-center">
-            <span className={`badge lg:hidden ${data.setup.scheduler ? 'badge-success' : 'badge-warning'}`}><span className="dot" />{data.setup.scheduler ? 'Scheduler online' : 'Scheduler offline'}</span>
+        {/* Workspace status as one slim glass strip */}
+        <div className="flex flex-wrap items-center gap-2 mb-5">
+          {stats.map(([label, value, target]) => <button key={label} onClick={() => setView(target as View)} className="flex items-center gap-2 rounded-full border border-line bg-white/[0.045] backdrop-blur-xl px-3.5 h-8 text-xs text-ink-2 hover:text-ink hover:border-line-strong transition-colors"><span className="font-bold text-ink">{value}</span>{label}</button>)}
+          <span className="flex items-center gap-2 rounded-full border border-line bg-white/[0.045] px-3.5 h-8 text-xs text-ink-2"><span className={`dot ${data.setup.scheduler ? 'text-success' : 'text-warning'}`} />{data.setup.scheduler ? 'Scheduler online' : 'Scheduler offline'}</span>
+          {!data.setup.database && <span className="flex items-center gap-2 rounded-full border border-line px-3.5 h-8 text-xs text-warning"><span className="dot" />Setup needed</span>}
+          {attention > 0 && <button onClick={() => { setQueueFilter('failed'); setView('queue'); }} className="flex items-center gap-2 rounded-full border border-danger/40 bg-danger/10 px-3.5 h-8 text-xs text-danger"><AlertCircle className="w-3.5 h-3.5" />{attention} need{attention === 1 ? 's' : ''} attention</button>}
+        </div>
+        <header className={`flex flex-wrap gap-3 items-start justify-between ${view === 'command' ? 'mb-2' : 'mb-6'}`}>
+          {view === 'command' ? <h1 className="sr-only">{current.label}</h1> : <div className="min-w-0">
+            <h1 className="text-3xl font-semibold tracking-[-0.03em] font-display">{current.label}</h1>
+            <p className="text-ink-3 text-sm mt-1.5 max-w-2xl">{current.hint}</p>
+          </div>}
+          <div className="flex gap-2 items-center ml-auto">
             {view !== 'compose' && <button className="btn btn-secondary btn-sm" disabled={!!busy} onClick={() => { setPlan(null); setView('compose'); }}><Plus className="w-4 h-4" />New post</button>}
             <button className="btn btn-ghost btn-sm" disabled={!!busy || loading} onClick={() => action('Refreshing', () => refresh())} title="Refresh workspace"><RefreshCw className="w-4 h-4" />Refresh</button>
           </div>
