@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { CalendarClock, CheckCircle2, Pencil, Trash2, ChevronDown, ChevronRight, PanelLeftClose, PanelLeftOpen, ExternalLink, FolderPlus, FolderOpen, Link2, Loader2, Plus, RefreshCw, Save, Send, Share2, Sparkles, Upload, Video, X, AlertCircle } from 'lucide-react';
-import { emptySocialDraft, socialCaptionLimit, SOCIAL_MAX_VIDEO_BYTES, SOCIAL_PLATFORMS, validateSocialPublish, type SocialDraft, type SocialSnapshot, type SocialPost, type SocialAccount, type SocialPlatform, type SocialVariant, contentFor } from '../services/socialMedia';
+import { FileText, CalendarClock, CheckCircle2, Pencil, Trash2, ChevronDown, ChevronRight, PanelLeftClose, PanelLeftOpen, ExternalLink, FolderPlus, FolderOpen, Link2, Loader2, Plus, RefreshCw, Save, Send, Share2, Sparkles, Upload, Video, X, AlertCircle } from 'lucide-react';
+import { emptySocialDraft, socialCaptionLimit, SOCIAL_MAX_VIDEO_BYTES, SOCIAL_PLATFORMS, validateSocialPublish, type SocialDraft, type SocialSnapshot, type SocialPost, type SocialAccount, type SocialAsset, type SocialPlatform, type SocialVariant, contentFor } from '../services/socialMedia';
 import { loadSocialWorkspace, saveSocialPost, socialRequest, uploadSocialVideo } from '../services/socialApi';
 import MetaAppSettings, { type MetaSetupStatus } from './MetaAppSettings';
 import PlatformIcon from './PlatformIcon';
@@ -12,7 +12,8 @@ import ChannelPicker from './ChannelPicker';
 import MetaAccountPicker, { type MetaConnectionChoices } from './MetaAccountPicker';
 import YouTubeTags from './YouTubeTags';
 import YouTubeAudience, { youtubeAudienceLabel } from './YouTubeAudience';
-import SocialCommandCenter, { type SocialChatTurn, type SocialCommandPlan } from './SocialCommandCenter';
+import SocialCommandCenter, { type SocialChatTurn, type SocialCommandPlan, type AiModelOption } from './SocialCommandCenter';
+import { apiFetch } from '../services/apiClient';
 
 const initial: SocialSnapshot = { accounts: [], folders: [], assets: [], posts: [], deliveries: [], setup: { database: false, encryption: false, scheduler: false } };
 const inputTime = (iso: string | null) => { if (!iso) return ''; const d = new Date(iso); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
@@ -44,7 +45,27 @@ export default function SocialMediaManager() {
   const [reconnectId, setReconnectId] = useState<string | null>(null);
   const [showConnect, setShowConnect] = useState(false);
   const [discordForm, setDiscordForm] = useState<{ name: string; webhook: string } | null>(null);
-  const [editingVideo, setEditingVideo] = useState<{ id: string; name: string; folder_id: string | null } | null>(null);
+  const [editingVideo, setEditingVideo] = useState<{ id: string; name: string; folder_id: string | null; transcript_name: string | null; transcript: string; transcriptChanged: boolean } | null>(null);
+  function openVideoEditor(a: SocialAsset) {
+    setError(''); setEditingVideo({ id: a.id, name: a.name.replace(/\.mp4$/i, ''), folder_id: a.folder_id, transcript_name: a.transcript_name || null, transcript: '', transcriptChanged: false });
+    if (a.transcript_name) socialRequest<{ name: string | null; text: string }>(`/assets/${a.id}/transcript`).then(t => setEditingVideo(v => v && v.id === a.id && !v.transcriptChanged ? { ...v, transcript: t.text } : v)).catch(e => setError(e instanceof Error ? e.message : 'Could not load the transcript.'));
+  }
+  async function pickTranscriptFile(file?: File) {
+    if (!file) return;
+    if (!/\.(txt|srt|vtt|md)$/i.test(file.name) || file.size > 240000) { setError('Choose a TXT, SRT, VTT or MD file up to 240 KB.'); return; }
+    const text = await file.text();
+    if (text.length > 60000) { setError('Transcript must be up to 60,000 characters.'); return; }
+    setError(''); setEditingVideo(v => v ? { ...v, transcript: text, transcript_name: file.name, transcriptChanged: true } : v);
+  }
+  function useAssetInPost(a: SocialAsset) {
+    if (dirty && !window.confirm('Replace your current unsaved draft with a new post for this video?')) return;
+    void action('Opening post', async () => {
+      const folder = data.folders.find(f => f.id === a.folder_id);
+      const transcript = a.transcript_name ? (await socialRequest<{ text: string }>(`/assets/${a.id}/transcript`)).text : '';
+      const next = { ...emptySocialDraft(), title: a.name.replace(/\.mp4$/i, ''), transcript, asset_id: a.id, folder_id: a.folder_id, account_ids: folder?.account_ids.filter(id => activeAccounts.some(ac => ac.id === id)) || [] };
+      setDraft(next); setDraftId(undefined); setSaved(JSON.stringify(emptySocialDraft())); setPlan(null); setView('compose');
+    });
+  }
   const [metaTokenForm, setMetaTokenForm] = useState<{ token: string; facebook: boolean; instagram: boolean } | null>(null);
   const [showMetaToken, setShowMetaToken] = useState(false);
   const [metaChoices, setMetaChoices] = useState<MetaConnectionChoices | null>(null);
@@ -62,6 +83,17 @@ export default function SocialMediaManager() {
   const [voiceSupported, setVoiceSupported] = useState(false);
   const recognition = useRef<any>(null);
   const [previewUrl, setPreviewUrl] = useState('');
+  // AI model for the Command Center (remembered in this browser).
+  const [aiModel, setAiModel] = useState<string>(() => { try { return localStorage.getItem('social-ai-model') || 'auto'; } catch { return 'auto'; } });
+  const [aiModels, setAiModels] = useState<AiModelOption[]>([]);
+  const chooseAiModel = (id: string) => { setAiModel(id); try { localStorage.setItem('social-ai-model', id); } catch { /* private window */ } };
+  useEffect(() => {
+    apiFetch('/api/social-ai/models').then(r => r.ok ? r.json() : null).then(result => {
+      if (!result?.options) return;
+      setAiModels(result.options);
+      setAiModel(current => result.options.some((o: AiModelOption) => o.id === current && o.available) ? current : 'auto');
+    }).catch(() => { /* keep Auto */ });
+  }, []);
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const activeAccounts = data.accounts.filter(a => a.active);
   const dirty = saved !== JSON.stringify(draft) || !!stagedVideo;
@@ -143,16 +175,25 @@ export default function SocialMediaManager() {
   }
   async function upload(files: FileList | null, folderId: string | null, attach: boolean) {
     if (!files?.length) return;
-    const selected = Array.from(files);
-    if (selected.some(f => !/\.mp4$/i.test(f.name) || f.size <= 0 || f.size > SOCIAL_MAX_VIDEO_BYTES || f.type && f.type !== 'video/mp4')) { setError('Choose MP4 videos up to 2 GB each.'); return; }
+    const all = Array.from(files);
+    const selected = all.filter(f => /\.mp4$/i.test(f.name)), texts = all.filter(f => /\.(txt|srt|vtt|md)$/i.test(f.name));
+    if (!selected.length || all.length !== selected.length + texts.length || selected.some(f => f.size <= 0 || f.size > SOCIAL_MAX_VIDEO_BYTES || f.type && f.type !== 'video/mp4')) { setError('Choose MP4 videos up to 2 GB each. You can add a TXT, SRT, VTT or MD transcript with the same file name (or one transcript for one video).'); return; }
+    if (texts.some(f => f.size > 240000)) { setError('Each transcript file must be up to 240 KB.'); return; }
+    const base = (name: string) => name.replace(/\.[^.]+$/, '').toLowerCase();
     await action('Uploading video', async () => {
+      let withTranscript = 0;
       for (const file of selected) {
         setProgress(0);
-        const asset = await uploadSocialVideo(file, folderId, setProgress);
+        let asset = await uploadSocialVideo(file, folderId, setProgress);
+        const match = texts.find(t => base(t.name) === base(file.name)) || (selected.length === 1 && texts.length === 1 ? texts[0] : undefined);
+        if (match) {
+          try { asset = await socialRequest<SocialAsset>(`/assets/${asset.id}/transcript`, 'PUT', { name: match.name, text: await match.text() }); withTranscript++; }
+          catch (e) { setError(`Video uploaded, but its transcript was not saved: ${e instanceof Error ? e.message : 'try again from Edit.'}`); }
+        }
         setData(d => ({ ...d, assets: [asset, ...d.assets.filter(a => a.id !== asset.id)] }));
         if (attach) update({ asset_id: asset.id, ...(!draft.title ? { title: file.name.replace(/\.mp4$/i, '') } : {}) });
       }
-      setNotice(`${selected.length} video${selected.length > 1 ? 's' : ''} added to the library.`);
+      setNotice(`${selected.length} video${selected.length > 1 ? 's' : ''} added to the library${withTranscript ? `, ${withTranscript} with transcript` : ''}.${texts.length && !withTranscript ? ' No transcript matched a video name; add it from Edit.' : ''}`);
     });
   }
   async function readTranscript(file?: File) {
@@ -189,7 +230,7 @@ export default function SocialMediaManager() {
         setDraft(working);
       }
       try {
-        const response = await socialRequest<Plan>('/plan', 'POST', { request, draft: working, timezone, history: turns.slice(-8), attachedVideo: stagedVideo ? { name: stagedVideo.name, size: stagedVideo.size } : null });
+        const response = await socialRequest<Plan>('/plan', 'POST', { request, ai_model: aiModel, draft: working, timezone, history: turns.slice(-8), attachedVideo: stagedVideo ? { name: stagedVideo.name, size: stagedVideo.size } : null });
         setPlan(response);
         if (response.action !== 'status' && response.action !== 'connect') setDraft({ ...working, title: response.title, caption: response.caption, youtube_tags: response.youtube_tags === undefined ? working.youtube_tags : response.youtube_tags, youtube_made_for_kids: response.youtube_made_for_kids ?? working.youtube_made_for_kids, account_ids: response.account_ids, scheduled_at: response.scheduled_at, variants: response.variants !== undefined ? response.variants : working.variants });
         setTurns(t => [...t, { role: 'assistant', text: [response.reply, ...(response.blockers || [])].filter(Boolean).join('\n\n') }]);
@@ -204,7 +245,7 @@ export default function SocialMediaManager() {
   async function generateVariants() {
     if (busy || !draft.account_ids.length) return;
     await action(`AI is writing a version for ${draft.account_ids.length} account${draft.account_ids.length === 1 ? '' : 's'}`, async () => {
-      const result = await socialRequest<{ variants: Record<string, SocialVariant>; written: number; requested: number }>('/variants', 'POST', { draft, request: 'Write a unique SEO title, description and tags for each account.' });
+      const result = await socialRequest<{ variants: Record<string, SocialVariant>; written: number; requested: number }>('/variants', 'POST', { draft, ai_model: aiModel, request:'Write a unique SEO title, description and tags for each account.' });
       pendingSubmission.current = undefined;
       setDraft(d => ({ ...d, variants: { ...(d.variants || {}), ...result.variants } }));
       const text = `AI wrote a separate title, description and tags for ${result.written} of ${result.requested} accounts.${result.written < result.requested ? ' The remaining accounts will use the main content; you can try again.' : ''} You can review or edit each account's version in the Post editor.`;
@@ -351,7 +392,7 @@ export default function SocialMediaManager() {
     {error && <div role="alert" className="panel border-danger/40 bg-danger/5 text-danger p-3 mb-4 flex gap-2 items-start"><AlertCircle className="w-4 h-4 mt-0.5 shrink-0" /><span className="flex-1 text-sm">{error}</span><button aria-label="Dismiss error" onClick={() => setError('')}><X className="w-4 h-4" /></button></div>}
     {notice && <div role="status" className="panel border-success/30 bg-success/5 p-3 mb-4 flex gap-2 items-start text-sm"><CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0 text-success" /><span className="flex-1 text-ink-2">{notice}</span><button aria-label="Dismiss message" className="text-ink-3 hover:text-ink" onClick={() => setNotice('')}><X className="w-4 h-4" /></button></div>}
 
-    {view === 'command' && <SocialCommandCenter data={data} draft={draft} busy={busy} progress={progress} instruction={instruction} onInstruction={setInstruction} turns={turns} onSend={() => void sendCommand()} onFiles={files => void commandFiles(files)} onReview={() => void approvePlan()} onSchedule={scheduled_at => { pendingSubmission.current = undefined; setDraft(d => ({ ...d, scheduled_at })); }} onGenerateTags={() => void sendCommand('Generate relevant YouTube keyword tags from the current title, transcript and caption. Keep the caption, audience, channels and schedule unchanged.')} onTags={youtube_tags => { pendingSubmission.current = undefined; setDraft(d => ({ ...d, youtube_tags })); }} onAudience={youtube_made_for_kids => { pendingSubmission.current = undefined; setDraft(d => ({ ...d, youtube_made_for_kids })); }} onVariants={variants => { pendingSubmission.current = undefined; setDraft(d => ({ ...d, variants })); }} onGenerateVariants={() => void generateVariants()} onThumbnail={thumbnail_id => { pendingSubmission.current = undefined; setDraft(d => ({ ...d, thumbnail_id })); }} onSave={() => action('Saving draft', async () => { await saveDraft(); setNotice('Draft saved.'); })} onAccounts={() => setView('accounts')} onEditor={() => setView('compose')} onQueue={() => setView('queue')} onRemoveVideo={() => { setStagedVideo(null); update({ asset_id: null }); }} onVoice={startVoice} voice={voice} voiceSupported={voiceSupported} plan={plan} stagedVideoName={stagedVideo?.name} />}
+    {view === 'command' && <SocialCommandCenter aiModel={aiModel} aiModels={aiModels} onAiModel={chooseAiModel} data={data} draft={draft} busy={busy} progress={progress} instruction={instruction} onInstruction={setInstruction} turns={turns} onSend={() => void sendCommand()} onFiles={files => void commandFiles(files)} onReview={() => void approvePlan()} onSchedule={scheduled_at => { pendingSubmission.current = undefined; setDraft(d => ({ ...d, scheduled_at })); }} onGenerateTags={() => void sendCommand('Generate relevant YouTube keyword tags from the current title, transcript and caption. Keep the caption, audience, channels and schedule unchanged.')} onTags={youtube_tags => { pendingSubmission.current = undefined; setDraft(d => ({ ...d, youtube_tags })); }} onAudience={youtube_made_for_kids => { pendingSubmission.current = undefined; setDraft(d => ({ ...d, youtube_made_for_kids })); }} onVariants={variants => { pendingSubmission.current = undefined; setDraft(d => ({ ...d, variants })); }} onGenerateVariants={() => void generateVariants()} onThumbnail={thumbnail_id => { pendingSubmission.current = undefined; setDraft(d => ({ ...d, thumbnail_id })); }} onSave={() => action('Saving draft', async () => { await saveDraft(); setNotice('Draft saved.'); })} onAccounts={() => setView('accounts')} onEditor={() => setView('compose')} onQueue={() => setView('queue')} onRemoveVideo={() => { setStagedVideo(null); update({ asset_id: null }); }} onVoice={startVoice} voice={voice} voiceSupported={voiceSupported} plan={plan} stagedVideoName={stagedVideo?.name} />}
 
     {view === 'compose' && <div className="grid xl:grid-cols-[minmax(0,1fr)_350px] gap-5">
       <section className="card p-5 sm:p-6 space-y-5">
@@ -418,11 +459,11 @@ export default function SocialMediaManager() {
             </div>}
           </div>;
         })}
-        <div className="card p-5"><div className="flex flex-wrap justify-between gap-3 mb-4 items-center"><h2 className="font-semibold">Video library</h2><label className={`btn btn-primary btn-sm cursor-pointer ${!ready || busy ? 'opacity-50' : ''}`}><Upload className="w-4 h-4" />Upload videos<input className="sr-only" type="file" multiple accept="video/mp4,.mp4" disabled={!ready || !!busy} onChange={e => { void upload(e.target.files, libraryFolder === 'all' || libraryFolder === 'unfiled' ? null : libraryFolder, false); e.target.value = ''; }} /></label></div>
-          <p className="text-xs text-ink-3 mb-4">MP4, up to 2 GB each. Big files upload in parts and resume after short drops. Showing the latest 200 uploads. {busy === 'Uploading video' ? `Uploading… ${progress}%` : 'Choose multiple files to upload in sequence.'}</p>
-          <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-3">{data.assets.filter(a => a.status === 'ready' && (libraryFolder === 'all' || libraryFolder === 'unfiled' ? libraryFolder === 'all' || !a.folder_id : a.folder_id === libraryFolder)).map(a => <div className="panel p-4" key={a.id}><VideoThumbnail assetId={a.id} className="mb-3" /><p className="font-medium text-sm truncate" title={a.name}>{a.name}</p><p className="text-xs text-ink-3 mt-1">{sizeLabel(a.size)} · {data.folders.find(f => f.id === a.folder_id)?.name || 'Unfiled'}</p><button className="btn btn-secondary btn-sm mt-3 w-full" disabled={!!busy} onClick={() => { if (dirty && !window.confirm('Replace your current unsaved draft with a new post for this video?')) return; const folder = data.folders.find(f => f.id === a.folder_id); const next = { ...emptySocialDraft(), title: a.name.replace(/\.mp4$/i, ''), asset_id: a.id, folder_id: a.folder_id, account_ids: folder?.account_ids.filter(id => activeAccounts.some(ac => ac.id === id)) || [] }; setDraft(next); setDraftId(undefined); setSaved(JSON.stringify(emptySocialDraft())); setPlan(null); setView('compose'); }}>Use in a post <ChevronRight className="w-3 h-3" /></button>
+        <div className="card p-5"><div className="flex flex-wrap justify-between gap-3 mb-4 items-center"><h2 className="font-semibold">Video library</h2><label className={`btn btn-primary btn-sm cursor-pointer ${!ready || busy ? 'opacity-50' : ''}`}><Upload className="w-4 h-4" />Upload videos<input className="sr-only" type="file" multiple accept="video/mp4,.mp4,.txt,.srt,.vtt,.md" disabled={!ready || !!busy} onChange={e => { void upload(e.target.files, libraryFolder === 'all' || libraryFolder === 'unfiled' ? null : libraryFolder, false); e.target.value = ''; }} /></label></div>
+          <p className="text-xs text-ink-3 mb-4">MP4, up to 2 GB each. Select a TXT/SRT/VTT/MD transcript together with the video (same file name) to keep them together; add or edit one later with Edit. Showing the latest 200 uploads. {busy === 'Uploading video' ? `Uploading… ${progress}%` : 'Choose multiple files to upload in sequence.'}</p>
+          <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-3">{data.assets.filter(a => a.status === 'ready' && (libraryFolder === 'all' || libraryFolder === 'unfiled' ? libraryFolder === 'all' || !a.folder_id : a.folder_id === libraryFolder)).map(a => <div className="panel p-4" key={a.id}><VideoThumbnail assetId={a.id} className="mb-3" /><p className="font-medium text-sm truncate" title={a.name}>{a.name}</p><p className="text-xs text-ink-3 mt-1">{sizeLabel(a.size)} · {data.folders.find(f => f.id === a.folder_id)?.name || 'Unfiled'}</p><p className={`text-xs mt-1 flex items-center gap-1 truncate ${a.transcript_name ? 'text-success' : 'text-ink-3'}`} title={a.transcript_name || 'No transcript attached'}><FileText className="w-3 h-3 shrink-0" />{a.transcript_name ? `Transcript · ${a.transcript_name}` : 'No transcript'}</p><button className="btn btn-secondary btn-sm mt-3 w-full" disabled={!!busy} onClick={() => useAssetInPost(a)}>Use in a post <ChevronRight className="w-3 h-3" /></button>
             <div className="grid grid-cols-2 gap-1.5 mt-1.5">
-              <button type="button" className="btn btn-ghost btn-xs" disabled={!!busy} onClick={() => setEditingVideo({ id: a.id, name: a.name.replace(/\.mp4$/i, ''), folder_id: a.folder_id })}><Pencil />Edit</button>
+              <button type="button" className="btn btn-ghost btn-xs" disabled={!!busy} onClick={() => openVideoEditor(a)}><Pencil />Edit</button>
               <button type="button" className="btn btn-danger btn-xs" disabled={!!busy} onClick={() => {
                 const drafts = data.posts.filter(p => p.state === 'draft' && p.asset_id === a.id).length;
                 if (!window.confirm(`Delete “${a.name}”? It is removed from the library and from storage and cannot be recovered.${drafts ? ` ${drafts} draft${drafts === 1 ? '' : 's'} using it will lose the video.` : ''} Published posts stay on the platforms.`)) return;
@@ -556,11 +597,24 @@ export default function SocialMediaManager() {
     {editingVideo && <Modal title="Edit video" onClose={() => setEditingVideo(null)} busy={!!busy}>
       <form className="space-y-4" onSubmit={e => { e.preventDefault(); void action('Saving video', async () => {
         await socialRequest(`/assets/${editingVideo.id}`, 'PUT', { name: editingVideo.name, folder_id: editingVideo.folder_id });
+        if (editingVideo.transcriptChanged) {
+          if (editingVideo.transcript.trim()) await socialRequest(`/assets/${editingVideo.id}/transcript`, 'PUT', { name: editingVideo.transcript_name || 'transcript.txt', text: editingVideo.transcript });
+          else await socialRequest(`/assets/${editingVideo.id}/transcript`, 'DELETE');
+        }
         setEditingVideo(null); await refresh(); setNotice('Video updated.');
       }); }}>
         <VideoThumbnail assetId={editingVideo.id} />
         <label className="block"><span className="field-label">Name</span><input className="input" required maxLength={196} disabled={!!busy} value={editingVideo.name} onChange={e => setEditingVideo({ ...editingVideo, name: e.target.value })} /></label>
         <label className="block"><span className="field-label">Folder</span><select className="select" disabled={!!busy} value={editingVideo.folder_id || ''} onChange={e => setEditingVideo({ ...editingVideo, folder_id: e.target.value || null })}><option value="">Unfiled</option>{data.folders.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}</select></label>
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2"><span className="field-label mb-0 flex items-center gap-1.5"><FileText className="w-4 h-4" />Transcript</span>
+            <span className="flex items-center gap-1.5">
+              <label className="btn btn-secondary btn-xs cursor-pointer"><Upload />{editingVideo.transcript_name || editingVideo.transcript ? 'Replace file' : 'Upload file'}<input className="sr-only" type="file" accept=".txt,.srt,.vtt,.md,text/plain" disabled={!!busy} onChange={e => { void pickTranscriptFile(e.target.files?.[0]); e.target.value = ''; }} /></label>
+              {(editingVideo.transcript_name || editingVideo.transcript) && <button type="button" className="btn btn-danger btn-xs" disabled={!!busy} onClick={() => setEditingVideo({ ...editingVideo, transcript: '', transcript_name: null, transcriptChanged: true })}><Trash2 />Remove</button>}
+            </span></div>
+          <textarea className="textarea min-h-36 text-sm" disabled={!!busy} maxLength={60000} placeholder="Paste or type the transcript here, or upload a TXT / SRT / VTT / MD file. It stays with this video and is used by AI when you write captions." value={editingVideo.transcript} onChange={e => setEditingVideo({ ...editingVideo, transcript: e.target.value, transcript_name: editingVideo.transcript_name || 'transcript.txt', transcriptChanged: true })} />
+          <p className="text-xs text-ink-3">{editingVideo.transcript.length.toLocaleString()} / 60,000 characters</p>
+        </div>
         <p className="text-xs text-ink-3">The video file itself is not changed. Posts already published keep their original title.</p>
         {error && <p role="alert" className="text-sm text-danger">{error}</p>}
         <button className="btn btn-primary w-full" disabled={!!busy || !editingVideo.name.trim()}><Save className="w-4 h-4" />Save changes</button>

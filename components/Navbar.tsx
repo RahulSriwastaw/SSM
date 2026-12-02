@@ -122,7 +122,7 @@ const Navbar: React.FC<NavbarProps> = ({
               </span>
               <span className="hidden md:flex items-center gap-1.5">
                 <span className="text-ink font-bold text-base tracking-tight font-display">
-                  Text<span className="text-accent">Extract</span>
+                  PostFlow<span className="text-accent"> Studio</span>
                 </span>
                 <span className="badge badge-accent h-5 px-1.5 text-[10.5px] tracking-wider">PRO</span>
               </span>

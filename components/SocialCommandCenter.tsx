@@ -16,7 +16,9 @@ export interface SocialCommandPlan {
   action?: 'draft' | 'schedule' | 'status' | 'connect'; connect_platform?: SocialPlatform | null; blockers?: string[];
   variants?: Record<string, SocialVariant> | null; per_account?: boolean;
 }
+export interface AiModelOption { id: string; label: string; available: boolean }
 interface Props {
+  aiModel?: string; aiModels?: AiModelOption[]; onAiModel?: (id: string) => void;
   data: SocialSnapshot; draft: SocialDraft; busy: string; progress: number; instruction: string;
   onInstruction: (text: string) => void; turns: SocialChatTurn[]; onSend: () => void;
   onFiles: (files: FileList | null) => void; onReview: () => void; onSchedule: (value: string | null) => void; onSave: () => void;
@@ -105,7 +107,11 @@ export default function SocialCommandCenter(props: Props) {
             <input ref={fileInput} className="sr-only" type="file" multiple accept="video/mp4,.mp4,.txt,.srt,.vtt,.md" disabled={!!busy} onChange={e => { props.onFiles(e.target.files); e.target.value = ''; }} />
             <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={() => fileInput.current?.click()} title="Attach MP4 (up to 2 GB) or TXT / SRT / VTT / MD"><Paperclip className="w-4 h-4" /><span className="hidden sm:inline">Attach</span></button>
             <button type="button" className={`btn btn-ghost btn-sm ${props.voice ? 'text-danger' : ''}`} disabled={!!busy || !props.voiceSupported} title={props.voiceSupported ? 'Speak a Hindi command' : 'Voice input is not supported by this browser'} onClick={props.onVoice}><Mic className="w-4 h-4" /><span className="hidden sm:inline">{props.voice ? 'Stop' : 'Voice'}</span></button>
-            <span className="text-[11px] text-ink-3 ml-1 hidden md:inline">{props.voice ? 'Listening in Hindi…' : 'Enter to send · Shift+Enter for a new line'}</span>
+            {!!props.aiModels?.length && props.onAiModel && <label className="flex items-center gap-1 text-xs text-ink-3" title="AI model used for this conversation"><Sparkles className="w-3.5 h-3.5 text-accent" /><span className="sr-only">AI model</span>
+              <select aria-label="AI model" className="select h-8 py-0 text-xs w-auto max-w-44" disabled={!!busy} value={props.aiModel || 'auto'} onChange={e => props.onAiModel!(e.target.value)}>
+                {props.aiModels.map(o => <option key={o.id} value={o.id} disabled={!o.available}>{o.label}{o.available ? '' : ' — no key'}</option>)}
+              </select></label>}
+            <span className="text-[11px] text-ink-3 ml-1 hidden lg:inline">{props.voice ? 'Listening in Hindi…' : 'Enter to send · Shift+Enter for a new line'}</span>
             <button className="btn btn-primary btn-sm ml-auto" disabled={!!busy || !props.instruction.trim() || props.voice} aria-label="Send command"><ArrowUp className="w-4 h-4" /><span className="hidden sm:inline">Send</span></button>
           </div>
         </form>

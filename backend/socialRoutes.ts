@@ -17,7 +17,7 @@ import { runSocialWorker } from './socialWorker.js';
 import { isSocialId, SOCIAL_MAX_VIDEO_BYTES, SOCIAL_UPLOAD_PART_BYTES, validateSocialDraft, validateSocialPublish } from '../services/socialMedia.js';
 
 const accountFields = 'id,platform,name,external_id,username,active';
-const assetFields = 'id,name,size,folder_id,status,created_at';
+const assetFields = 'id,name,size,folder_id,status,created_at,transcript_name';
 const postFields = 'id,title,caption,youtube_tags,youtube_made_for_kids,transcript,folder_id,asset_id,account_ids,scheduled_at,state,created_at,variants,thumbnail_id';
 const deliveryFields = 'id,post_id,account_id,status,scheduled_at,attempts,error,published_url,published_at';
 const owner = (res: Response) => res.locals.user.uid as string;
@@ -305,6 +305,31 @@ export function registerSocialRoutes(app: Express, auth: RequestHandler) {
       const result = await adminDb!.from('social_assets').update(patch).eq('id', safeId(req.params.id)).eq('owner_uid', owner(res)).eq('status', 'ready').select(assetFields).single();
       check(result.error); res.json(result.data);
     } catch (e) { res.status(400).json({ error: e instanceof Error ? e.message : 'Could not update the video.' }); }
+  });
+  // A transcript (TXT/SRT/VTT/MD text) kept with the video: attach, read, replace/edit, remove.
+  const readyAsset = async (req: any, res: any, fields: string) => {
+    const r = await adminDb!.from('social_assets').select(fields).eq('id', safeId(req.params.id)).eq('owner_uid', owner(res)).eq('status', 'ready').single();
+    check(r.error); return r.data;
+  };
+  app.get('/api/social/assets/:id/transcript', async (req, res) => {
+    try { const a: any = await readyAsset(req, res, 'transcript,transcript_name'); res.json({ name: a.transcript_name || null, text: a.transcript || '' }); }
+    catch (e) { res.status(400).json({ error: e instanceof Error ? e.message : 'Could not load the transcript.' }); }
+  });
+  app.put('/api/social/assets/:id/transcript', async (req, res) => {
+    try {
+      const body = typeof req.body?.text === 'string' ? req.body.text.replace(/\r\n/g, '\n') : '';
+      if (!body.trim()) throw new Error('The transcript is empty. Add some text, or remove the transcript.');
+      if (body.length > 60000) throw new Error('Transcript must be up to 60,000 characters.');
+      const name = typeof req.body?.name === 'string' && req.body.name.trim() ? req.body.name.trim().slice(0, 200) : 'transcript.txt';
+      const result = await adminDb!.from('social_assets').update({ transcript: body, transcript_name: name }).eq('id', safeId(req.params.id)).eq('owner_uid', owner(res)).eq('status', 'ready').select(assetFields).single();
+      check(result.error); res.json(result.data);
+    } catch (e) { res.status(400).json({ error: e instanceof Error ? e.message : 'Could not save the transcript.' }); }
+  });
+  app.delete('/api/social/assets/:id/transcript', async (req, res) => {
+    try {
+      const result = await adminDb!.from('social_assets').update({ transcript: null, transcript_name: null }).eq('id', safeId(req.params.id)).eq('owner_uid', owner(res)).eq('status', 'ready').select(assetFields).single();
+      check(result.error); res.json(result.data);
+    } catch (e) { res.status(400).json({ error: e instanceof Error ? e.message : 'Could not remove the transcript.' }); }
   });
   // Delete a video from the library and from storage. Refused while a queued or sending post uses it;
   // drafts that use it are told (the client confirms first) and lose the video.

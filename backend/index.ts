@@ -314,13 +314,21 @@ const getGeminiLegacyKeys = (userKeyInput?: string): string[] => {
 
 export interface KeyPoolInfo {
   keys: string[];
-  provider: 'claude' | 'gemini';
+  provider: 'claude' | 'gemini' | 'deepseek';
 }
+
+/** DeepSeek keys from DEEPSEEK_API_KEY and/or DEEPSEEK_API_KEYS (comma separated). Text only. */
+export const getDeepSeekKeys = (): string[] => {
+  const keys = [process.env.DEEPSEEK_API_KEY || '', ...(process.env.DEEPSEEK_API_KEYS || '').split(/[,\n]+/)]
+    .map(k => k.trim().replace(/['"\s]/g, '')).filter(k => k.length > 10 && !deadKeys.has(k));
+  return [...new Set(keys)];
+};
 
 export const getActiveKeyPool = (userKeyInput?: string, requested?: KeyPoolInfo['provider']): KeyPoolInfo => {
   const keys = (userKeyInput || '').split(/[,\n]/).map(key => key.trim());
   const anthropic = keys.filter(key => key.startsWith('sk-ant-')).join(',');
   const google = keys.filter(key => /^(AIza|AQ\.)/.test(key)).join(',');
+  if (requested === 'deepseek') return { keys: getDeepSeekKeys(), provider: 'deepseek' };
   if (requested === 'gemini') return { keys: getGeminiLegacyKeys(google), provider: 'gemini' };
   const claudeKeys = getClaudeKeys(anthropic);
   if (requested === 'claude' || claudeKeys.length) return { keys: claudeKeys, provider: 'claude' };
@@ -590,8 +598,8 @@ export const getAIClient = (skipKeys: Set<string> | string[] = [], userKeyInput?
 
     return {
       provider,
-      client: provider === 'claude'
-        ? { provider: 'claude', apiKey: selectedKey }
+      client: provider === 'claude' || provider === 'deepseek'
+        ? { provider, apiKey: selectedKey }
         : new GoogleGenAI({ apiKey: selectedKey }),
       key: selectedKey,
       keyIndex: selIdx + 1,
@@ -620,8 +628,8 @@ export const getAIClient = (skipKeys: Set<string> | string[] = [], userKeyInput?
 
   return {
     provider,
-    client: provider === 'claude'
-      ? { provider: 'claude', apiKey: selectedKey }
+    client: provider === 'claude' || provider === 'deepseek'
+      ? { provider, apiKey: selectedKey }
       : new GoogleGenAI({ apiKey: selectedKey }),
     key: selectedKey,
     keyIndex: selIdx + 1,
@@ -940,6 +948,45 @@ export async function callClaudeMessagesApi(
 }
 
 /**
+ * DeepSeek Chat Completions (OpenAI-compatible). Text only: a request that carries an image
+ * is refused so the caller can fall back to a vision model.
+ *   DEEPSEEK_MODEL     default deepseek-chat
+ *   DEEPSEEK_BASE_URL  default https://api.deepseek.com
+ */
+export async function callDeepSeekApi(apiKey: string, contents: any[] | string, config: Record<string, any> = {}, label = 'DeepSeek call'): Promise<string> {
+  const list = typeof contents === 'string' ? [{ text: contents }] : contents;
+  if (list.some((item: any) => item?.inlineData)) throw new Error(`[${label}] DeepSeek cannot read images; use a vision model.`);
+  const text = list.map((item: any) => typeof item === 'string' ? item : item?.text || '').filter(Boolean).join('\n\n');
+  const json = config.responseMimeType === 'application/json';
+  const system = typeof config.systemInstruction === 'string' ? config.systemInstruction
+    : json ? 'You are a precise assistant. Reply with ONE valid JSON object only: no markdown fences and no explanations.' : undefined;
+  const model = process.env.DEEPSEEK_MODEL || 'deepseek-chat';
+  const base = (process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com').replace(/\/+$/, '');
+  const response = await fetch(`${base}/chat/completions`, {
+    method: 'POST', signal: config.abortSignal,
+    headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model,
+      messages: [...(system ? [{ role: 'system', content: system }] : []), { role: 'user', content: json && !/json/i.test(text) ? `${text}\n\nReturn JSON.` : text }],
+      max_tokens: Math.min(config.maxOutputTokens || 8192, 8192),
+      ...(config.temperature !== undefined && !/reasoner/.test(model) ? { temperature: config.temperature } : {}),
+      ...(json && !/reasoner/.test(model) ? { response_format: { type: 'json_object' } } : {}),
+    }),
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    const err: any = new Error(`[${label}] DeepSeek error: HTTP ${response.status} ${body?.error?.message || response.statusText}`);
+    err.status = response.status;
+    throw err;
+  }
+  const data = await response.json();
+  pushAICall({ provider: 'deepseek', model, inputTokens: data?.usage?.prompt_tokens || 0, outputTokens: data?.usage?.completion_tokens || 0 });
+  const out = String(data?.choices?.[0]?.message?.content || '');
+  if (!out.trim()) throw new Error(`[${label}] DeepSeek returned empty output.`);
+  return out;
+}
+
+/**
  * Universal AI model invocation with instant failover on rate limits.
  * Automatically delegates to Claude Messages API (primary) or Google Gemini API.
  */
@@ -951,6 +998,7 @@ export const callAIWithFallback = async (
   config: Record<string, any> = {},
   label = 'AI call'
 ): Promise<string> => {
+  if (client?.provider === 'deepseek') return callDeepSeekApi(client.apiKey, contents, config, label);
   // Check if client is a Claude client
   const isClaude = client?.provider === 'claude' || client?.apiKey?.startsWith('sk-ant-') || (client?.apiKey && !client?.models);
 
@@ -2882,6 +2930,43 @@ function salvageDesignOps(raw: string): unknown[] {
 // POST /api/design-chat — Design Studio: the AI answers with design operations
 // (theme / block styles / pagination), never with a rewritten document.
 // ---------------------------------------------------------------------------
+/**
+ * Social Manager AI. With a DeepSeek key it runs on DeepSeek (SOCIAL_AI_PROVIDER=deepseek, the
+ * default when a key is set); if DeepSeek fails it falls back to the usual Claude/Gemini keys.
+ * SOCIAL_AI_PROVIDER=default keeps Social Manager on Claude/Gemini even when a DeepSeek key exists.
+ */
+const SOCIAL_AI_MODELS = ['auto', 'deepseek', 'claude', 'gemini'] as const;
+function socialAiAvailability() {
+  return { deepseek: getDeepSeekKeys().length > 0, claude: getClaudeKeys('').length > 0, gemini: getGeminiLegacyKeys('').length > 0 };
+}
+// The models the AI Command Center can offer (only providers with a server key are usable).
+app.get('/api/social-ai/models', requireUser, (_req, res) => {
+  const ok = socialAiAvailability();
+  const auto = (process.env.SOCIAL_AI_PROVIDER || 'deepseek').trim().toLowerCase() === 'deepseek' && ok.deepseek ? 'DeepSeek' : ok.claude ? 'Claude' : 'Gemini';
+  res.json({ options: [
+    { id: 'auto', label: `Auto (${auto})`, available: ok.deepseek || ok.claude || ok.gemini },
+    { id: 'deepseek', label: `DeepSeek (${process.env.DEEPSEEK_MODEL || 'deepseek-chat'})`, available: ok.deepseek },
+    { id: 'claude', label: 'Claude', available: ok.claude },
+    { id: 'gemini', label: 'Gemini', available: ok.gemini },
+  ] });
+});
+
+async function runSocialAI(req: express.Request, contents: any[], config: Record<string, any>, label: string): Promise<string> {
+  const call = (client: any) => callGeminiWithFallback(client, getPrimaryModel(), getFallbackModel(), contents, config, label);
+  // A model picked in the AI Command Center runs only on that provider; "auto" follows SOCIAL_AI_PROVIDER.
+  const picked = SOCIAL_AI_MODELS.includes(req.body?.ai_model) ? req.body.ai_model as typeof SOCIAL_AI_MODELS[number] : 'auto';
+  if (picked !== 'auto') {
+    if (!socialAiAvailability()[picked]) throw new Error(`${picked === 'deepseek' ? 'DeepSeek' : picked === 'claude' ? 'Claude' : 'Gemini'} key is not set on the server. Choose another AI model.`);
+    return runAIAction(call, '', picked === 'deepseek' ? 2 : undefined, picked);
+  }
+  const choice = (process.env.SOCIAL_AI_PROVIDER || 'deepseek').trim().toLowerCase();
+  if (choice === 'deepseek' && getDeepSeekKeys().length) {
+    try { return await runAIAction(call, '', 2, 'deepseek'); }
+    catch (e: any) { console.warn(`[${label}] DeepSeek failed, using the default AI: ${String(e?.message || e).replace(/sk-[A-Za-z0-9_-]+/g, '…').slice(0, 200)}`); }
+  }
+  return runAIAction(call, getUserKey(req));
+}
+
 app.post('/api/social/plan', requireUser, usageMiddleware('social-plan'), async (req, res) => {
   let stage: 'draft' | 'accounts' | 'ai' | 'parse' | 'plan' | 'variants' = 'draft';
   try {
@@ -2909,9 +2994,8 @@ app.post('/api/social/plan', requireUser, usageMiddleware('social-plan'), async 
     let parsed: any = null;
     for (let attempt = 0; attempt < 2 && !parsed; attempt++) {
       stage = 'ai';
-      const raw = await runAIAction(client => callGeminiWithFallback(client, getPrimaryModel(), getFallbackModel(),
-        [{ text: attempt ? `${prompt}\nReturn one compact JSON object only. Keep reply under 400 characters and caption under 1500 characters.` : prompt }],
-        { temperature: 0.2, maxOutputTokens: 8000, responseMimeType: 'application/json' }, 'social-plan'), getUserKey(req));
+      const raw = await runSocialAI(req, [{ text: attempt ? `${prompt}\nReturn one compact JSON object only. Keep reply under 400 characters and caption under 1500 characters.` : prompt }],
+        { temperature: 0.2, maxOutputTokens: 8000, responseMimeType: 'application/json' }, 'social-plan');
       stage = 'parse';
       try { const candidate = safeParseAiJsonObject(raw); if (typeof candidate?.reply === 'string' && candidate.reply.trim()) parsed = candidate; }
       catch { /* retry once */ }
@@ -2944,6 +3028,7 @@ app.post('/api/social/plan', requireUser, usageMiddleware('social-plan'), async 
     const detail = String(e?.message || '').replace(/(sk-|AIza|EAA)[A-Za-z0-9_-]+/g, '…').slice(0, 240);
     console.warn(`[social-plan] failed at ${stage}: ${detail}`);
     const reason = stage === 'draft' ? `Draft check failed: ${detail}`
+      : stage === 'ai' && /not set on the server/.test(detail) ? detail
       : stage === 'ai' ? `AI service did not answer (${/quota|429|rate|exhaust/i.test(detail) ? 'limit reached — try again in a minute' : /key|auth|401|403/i.test(detail) ? 'AI key problem — check the AI connection' : 'temporary error'}).`
       : detail || 'Unexpected error.';
     res.status(500).json({ error: `AI planning failed: ${reason} Your draft is unchanged.` });
@@ -2964,8 +3049,7 @@ async function generateSocialVariants(req: express.Request, draft: any, accounts
     while (next < batches.length) {
       const batch = batches[next++];
       try {
-        const raw = await runAIAction(client => callGeminiWithFallback(client, getPrimaryModel(), getFallbackModel(),
-          [{ text: socialVariantsPrompt(draft, batch, accounts, request) }], { temperature: 0.7, maxOutputTokens: 8000, responseMimeType: 'application/json' }, 'social-variants'), getUserKey(req));
+        const raw = await runSocialAI(req, [{ text: socialVariantsPrompt(draft, batch, accounts, request) }], { temperature: 0.7, maxOutputTokens: 8000, responseMimeType: 'application/json' }, 'social-variants');
         Object.assign(out, sanitizeSocialVariants(safeParseAiJsonObject(raw), batch, !!draft.asset_id));
       } catch { /* this batch keeps the shared content */ }
     }

@@ -20,7 +20,7 @@ export const TELEGRAM_LOCAL_SERVER_MAX_BYTES = 2000 * MB;
 export const formatBytes = (n: number) => n >= 1024 * MB ? `${(n / 1024 / MB).toFixed(n % (1024 * MB) ? 1 : 0)} GB` : `${Math.round(n / MB)} MB`;
 export interface SocialAccount { id: string; platform: SocialPlatform; name: string; external_id: string; username: string | null; active: boolean }
 export interface SocialFolder { id: string; name: string; account_ids: string[] }
-export interface SocialAsset { id: string; name: string; size: number; folder_id: string | null; status: 'uploading' | 'ready'; created_at: string }
+export interface SocialAsset { id: string; name: string; size: number; folder_id: string | null; status: 'uploading' | 'ready'; created_at: string; transcript_name?: string | null }
 /** One account's own version of a post. Missing fields fall back to the post's main content. */
 export interface SocialVariant { title?: string; caption?: string; youtube_tags?: string[] | null; scheduled_at?: string | null; thumbnail_id?: string | null }
 /** Custom video thumbnails: one image up to 2 MB (YouTube's limit) plus a ≤200 KB / 320 px copy for Telegram. */

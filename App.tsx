@@ -201,7 +201,7 @@ function ExistingApp() {
   if (planLock) {
     const plan = userStatus!.plan;
     const whatsapp = userStatus!.support_whatsapp;
-    const message = `Hello, please activate a plan for my TextExtract account: ${user.email || ''}`;
+    const message = `Hello, please activate a plan for my PostFlow Studio account: ${user.email || ''}`;
     return (
       <div className="min-h-screen bg-canvas flex items-center justify-center p-6">
         <div className="max-w-md bg-surface p-8 rounded-2xl border border-line text-center">

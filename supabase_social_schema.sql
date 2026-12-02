@@ -208,6 +208,8 @@ alter table public.social_images enable row level security;
 revoke all on public.social_images from public, anon, authenticated;
 grant all on public.social_images to service_role;
 alter table public.social_posts add column if not exists thumbnail_id uuid;
+alter table public.social_assets add column if not exists transcript text;
+alter table public.social_assets add column if not exists transcript_name text;
 
 -- Videos up to 2 GB, and files removed by the user or by free-plan clean-up are kept as 'expired' records.
 alter table public.social_assets drop constraint if exists social_assets_size_check;
