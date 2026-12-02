@@ -41,6 +41,31 @@
   --color-danger: #FB7185;
   --color-info: #60A5FA;
 
+  /* Aurora remap of Tailwind palettes used by older tools: orange (old brand) becomes the
+     aurora violet, slate becomes the violet-tinted neutrals of the theme. */
+  --color-orange-50: #F3F1FF;
+  --color-orange-100: #E7E3FF;
+  --color-orange-200: #D2CBFF;
+  --color-orange-300: #B4A9FF;
+  --color-orange-400: #A194FF;
+  --color-orange-500: #8B7CFF;
+  --color-orange-600: #7262F0;
+  --color-orange-700: #5B4BD1;
+  --color-orange-800: #4637A6;
+  --color-orange-900: #352A7D;
+  --color-orange-950: #1F1850;
+  --color-slate-50: #F7F7FB;
+  --color-slate-100: #EDEDF4;
+  --color-slate-200: #DCDCE7;
+  --color-slate-300: #C4C4D2;
+  --color-slate-400: #9A9AAD;
+  --color-slate-500: #85859B;
+  --color-slate-600: #5A5A6E;
+  --color-slate-700: #3A3A4A;
+  --color-slate-800: #1F1F2D;
+  --color-slate-900: #161621;
+  --color-slate-950: #0F0F17;
+
   --radius-control: 10px;
   --radius-card: 20px;
 }

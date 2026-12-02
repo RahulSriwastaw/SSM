@@ -393,7 +393,7 @@ export const ElementsPanel: React.FC<{
             <button key={pen} type="button" title={`${pen} pen`} aria-label={`${pen} pen`} aria-pressed={(theme.highlight || 'yellow') === pen}
               onClick={() => applyOps([{ op: 'setHighlighter', color: pen }])}
               className="w-7 h-7 rounded-full border border-white/30"
-              style={{ background: HIGHLIGHTERS[pen], outline: (theme.highlight || 'yellow') === pen ? '2px solid #F97316' : undefined, outlineOffset: 2 }} />
+              style={{ background: HIGHLIGHTERS[pen], outline: (theme.highlight || 'yellow') === pen ? '2px solid #8B7CFF' : undefined, outlineOffset: 2 }} />
           ))}
         </div>
         <p className="text-[11px] text-ink-3">{marks} highlight{marks === 1 ? '' : 's'} in this document.</p>

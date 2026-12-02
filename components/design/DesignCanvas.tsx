@@ -156,7 +156,7 @@ function BlockView({ block, doc, page, number, actions, previousId, nextId, isTi
       style={{
         margin: `${(block.type === 'heading' ? 10 : 4) * gap}px 0 ${(block.type === 'heading' ? 6 : 4) * gap}px`,
         breakInside: 'avoid', columnSpan: spanColumns ? 'all' : undefined, borderRadius: 4,
-        outline: selected ? '2px solid #F97316' : grouped ? '2px dashed #38BDF8' : undefined, outlineOffset: 2,
+        outline: selected ? '2px solid #8B7CFF' : grouped ? '2px dashed #38BDF8' : undefined, outlineOffset: 2,
         visibility: hidden ? 'hidden' : undefined,
       }}>
       <div style={style}>{body}</div>
@@ -240,7 +240,7 @@ export function SlideFace({ doc, page, index, scale, actions, hideAnswers, selec
       style={{
         width: size.width * scale, height: slides ? size.height * scale : undefined, minHeight: slides ? undefined : size.height * scale,
         position: 'relative', overflow: 'hidden', background: fill, borderRadius: actions ? 6 : 0,
-        boxShadow: actions ? (selected ? '0 0 0 3px #F97316, 0 8px 30px rgb(0 0 0 / 0.45)' : '0 8px 30px rgb(0 0 0 / 0.45)') : undefined,
+        boxShadow: actions ? (selected ? '0 0 0 3px #8B7CFF, 0 8px 30px rgb(0 0 0 / 0.45)' : '0 8px 30px rgb(0 0 0 / 0.45)') : undefined,
         ['--design-hl' as any]: HIGHLIGHTERS[theme.highlight || 'yellow'],
       }}>
       <div style={{
