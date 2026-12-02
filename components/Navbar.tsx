@@ -34,7 +34,7 @@ function ToolsMenu({ activeTool, onOpen }: { activeTool: NavTool; onOpen: (tool:
         <LayoutGrid /><span>Tools</span><ChevronDown className={`transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && (
-        <div role="menu" className="absolute left-0 top-full mt-2 w-[min(92vw,760px)] card p-3 shadow-[var(--shadow-popover)] grid sm:grid-cols-3 gap-3">
+        <div role="menu" className="absolute left-0 top-full mt-3 w-[min(92vw,760px)] card bg-[#0F0F17]/95 p-3 shadow-[var(--shadow-popover)] grid sm:grid-cols-3 gap-3">
           {TOOL_CATEGORIES.map(cat => (
             <div key={cat.id} className="min-w-0">
               <p className="px-2 pt-1 pb-2 text-[11px] font-semibold uppercase tracking-wider text-ink-3">{cat.title}</p>
@@ -107,9 +107,9 @@ const Navbar: React.FC<NavbarProps> = ({
 
   return (
     <>
-      <nav className="fixed top-0 left-0 right-0 z-50 bg-canvas/90 backdrop-blur-xl border-b border-line">
-        <div className="app-container">
-          <div className="flex justify-between items-center h-14 gap-3">
+      <nav className="fixed top-2 left-0 right-0 mx-auto w-[calc(100%-1.5rem)] max-w-[1400px] z-50 rounded-full bg-[#0B0B12]/70 backdrop-blur-xl border border-line shadow-[0_8px_30px_rgb(0_0_0/0.35)]">
+        <div className="px-3 sm:px-4">
+          <div className="flex justify-between items-center h-11 gap-3">
             {/* Logo & Brand */}
             <button
               type="button"
@@ -117,12 +117,12 @@ const Navbar: React.FC<NavbarProps> = ({
               onClick={() => onSelectTool?.('landing')}
               title="Back to Home"
             >
-              <span className="w-8 h-8 rounded-lg bg-accent flex items-center justify-center">
-                <Sparkles className="w-4 h-4 text-on-accent" />
+              <span className="w-7 h-7 rounded-lg aurora-bg flex items-center justify-center">
+                <Sparkles className="w-3.5 h-3.5 text-on-accent" />
               </span>
               <span className="hidden md:flex items-center gap-1.5">
                 <span className="text-ink font-bold text-base tracking-tight font-display">
-                  PostFlow<span className="text-accent"> Studio</span>
+                  PostFlow<span className="aurora-text"> Studio</span>
                 </span>
                 <span className="badge badge-accent h-5 px-1.5 text-[10.5px] tracking-wider">PRO</span>
               </span>

@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Outfit:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700;800&family=Instrument+Serif:ital@0;1&family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
 @import "tailwindcss";
 
 /* ─────────────────────────────────────────────────────────────
@@ -7,30 +7,33 @@
    text-ink-2, border-line, bg-accent/15, text-on-accent.
    ───────────────────────────────────────────────────────────── */
 @theme {
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-display: 'Outfit', 'Inter', sans-serif;
+  --font-sans: 'Geist', 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-display: 'Geist', 'Inter', sans-serif;
+  --font-serif: 'Instrument Serif', Georgia, serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
 
-  /* Surfaces: canvas (page) → surface (card) → surface-2 (raised / inputs) → surface-3 (hover / popover) */
-  --color-canvas: #0B0D12;
-  --color-surface: #12151C;
-  --color-surface-2: #181C25;
-  --color-surface-3: #20242F;
+  /* Aurora Glass. Surfaces: canvas (page) → surface (glass card) → surface-2 (raised / inputs) → surface-3 (hover / popover) */
+  --color-canvas: #07070C;
+  --color-surface: #0F0F17;
+  --color-surface-2: #161621;
+  --color-surface-3: #1F1F2D;
 
   /* Hairlines */
-  --color-line: rgb(255 255 255 / 0.08);
-  --color-line-strong: rgb(255 255 255 / 0.14);
+  --color-line: rgb(255 255 255 / 0.09);
+  --color-line-strong: rgb(255 255 255 / 0.15);
 
   /* Text: ink (primary) → ink-2 (secondary) → ink-3 (muted, still ≥ 4.5:1 on surface) */
-  --color-ink: #F3F5F9;
-  --color-ink-2: #B9C0CD;
-  --color-ink-3: #8C95A6;
+  --color-ink: #F2F2F7;
+  --color-ink-2: #C4C4D2;
+  --color-ink-3: #9A9AAD;
 
-  /* Single brand accent */
-  --color-accent: #FF6B2B;
-  --color-accent-hover: #FF824A;
-  --color-accent-light: #FF9A6B;
-  --color-on-accent: #1A0A02;
+  /* Brand accent: aurora violet (pink is the gradient's second stop) */
+  --color-accent: #8B7CFF;
+  --color-accent-hover: #A194FF;
+  --color-accent-light: #B4A9FF;
+  --color-on-accent: #0B0820;
+  --color-aurora-pink: #FF6FB5;
+  --color-aurora-blue: #38BDF8;
 
   /* Status (used only for meaning: done / needs fix / error / info) */
   --color-success: #34D399;
@@ -38,15 +41,15 @@
   --color-danger: #FB7185;
   --color-info: #60A5FA;
 
-  --radius-control: 8px;
-  --radius-card: 14px;
+  --radius-control: 10px;
+  --radius-card: 20px;
 }
 
 :root {
   color-scheme: dark;
   --shadow-popover: 0 12px 32px rgb(0 0 0 / 0.45), 0 2px 6px rgb(0 0 0 / 0.3);
   --shadow-modal: 0 24px 64px rgb(0 0 0 / 0.55);
-  --focus-ring: 0 0 0 2px var(--color-canvas), 0 0 0 4px rgb(255 107 43 / 0.75);
+  --focus-ring: 0 0 0 2px var(--color-canvas), 0 0 0 4px rgb(139 124 255 / 0.75);
 }
 
 body {
@@ -57,8 +60,25 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
+/* Aurora glow behind every page (fixed, so it never scrolls or captures clicks) */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(520px 520px at -4% -8%, rgb(139 124 255 / 0.30), transparent 70%),
+    radial-gradient(480px 480px at 104% 12%, rgb(255 111 181 / 0.22), transparent 70%),
+    radial-gradient(460px 460px at 40% 108%, rgb(56 189 248 / 0.14), transparent 70%);
+}
+/* Page wrappers must not hide the aurora glow behind them */
+.min-h-screen.bg-canvas { background-color: transparent; }
+.aurora-text { background: linear-gradient(90deg, var(--color-accent), var(--color-aurora-pink)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.aurora-bg { background: linear-gradient(135deg, var(--color-accent), var(--color-aurora-pink)); }
+.font-serif-italic { font-family: var(--font-serif); font-style: italic; font-weight: 400; }
 
-::selection { background: rgb(255 107 43 / 0.3); }
+::selection { background: rgb(139 124 255 / 0.35); }
 
 h1, h2, h3, h4, h5, h6, .font-display {
   font-family: var(--font-display);
@@ -70,7 +90,7 @@ h1, h2, h3, h4, h5, h6, .font-display {
   outline-offset: 2px;
 }
 :where(input:not([type="checkbox"]):not([type="radio"]):not(.bg-transparent), select, textarea):focus-visible {
-  box-shadow: 0 0 0 3px rgb(255 107 43 / 0.28);
+  box-shadow: 0 0 0 3px rgb(139 124 255 / 0.3);
 }
 :where(input[type="checkbox"], input[type="radio"]) { accent-color: var(--color-accent); }
 
@@ -105,8 +125,8 @@ h1, h2, h3, h4, h5, h6, .font-display {
   .btn svg { width: 15px; height: 15px; flex-shrink: 0; }
   .btn:disabled, .btn[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; }
 
-  .btn-primary { background: var(--color-accent); color: var(--color-on-accent); }
-  .btn-primary:hover:not(:disabled) { background: var(--color-accent-hover); }
+  .btn-primary { background: linear-gradient(135deg, var(--color-accent), var(--color-aurora-pink)); color: var(--color-on-accent); }
+  .btn-primary:hover:not(:disabled) { filter: brightness(1.1); }
 
   .btn-secondary { background: var(--color-surface-2); border-color: var(--color-line-strong); color: var(--color-ink); }
   .btn-secondary:hover:not(:disabled) { background: var(--color-surface-3); border-color: rgb(255 255 255 / 0.2); }
@@ -172,9 +192,11 @@ h1, h2, h3, h4, h5, h6, .font-display {
 
   /* Cards & panels ------------------------------------------ */
   .card {
-    background: var(--color-surface);
+    background: rgb(255 255 255 / 0.045);
     border: 1px solid var(--color-line);
     border-radius: var(--radius-card);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
   }
   .card-header {
     display: flex;
@@ -214,7 +236,7 @@ h1, h2, h3, h4, h5, h6, .font-display {
   }
   .badge svg { width: 12px; height: 12px; flex-shrink: 0; }
   .badge-neutral { background: rgb(255 255 255 / 0.06); color: var(--color-ink-2); border-color: var(--color-line); }
-  .badge-accent { background: rgb(255 107 43 / 0.14); color: var(--color-accent-light); border-color: rgb(255 107 43 / 0.3); }
+  .badge-accent { background: rgb(139 124 255 / 0.16); color: var(--color-accent-light); border-color: rgb(139 124 255 / 0.35); }
   .badge-success { background: rgb(52 211 153 / 0.12); color: #6EE7B7; border-color: rgb(52 211 153 / 0.28); }
   .badge-warning { background: rgb(251 191 36 / 0.12); color: #FCD34D; border-color: rgb(251 191 36 / 0.3); }
   .badge-danger { background: rgb(251 113 133 / 0.12); color: #FDA4AF; border-color: rgb(251 113 133 / 0.3); }
@@ -256,7 +278,7 @@ h1, h2, h3, h4, h5, h6, .font-display {
     transition: border-color 0.15s, box-shadow 0.15s;
   }
   .input-group:hover { border-color: rgb(255 255 255 / 0.22); }
-  .input-group:focus-within { border-color: var(--color-accent); box-shadow: 0 0 0 3px rgb(255 107 43 / 0.2); }
+  .input-group:focus-within { border-color: var(--color-accent); box-shadow: 0 0 0 3px rgb(139 124 255 / 0.22); }
   .input-group input { flex: 1; min-width: 0; background: transparent; border: 0; outline: none; color: var(--color-ink); font-size: 13px; }
   .input-group input::placeholder { color: #6B7385; }
 
@@ -354,7 +376,7 @@ h1, h2, h3, h4, h5, h6, .font-display {
 /* Legacy glass helpers, now flat token surfaces */
 .glass-panel { background: var(--color-surface); border: 1px solid var(--color-line); }
 .glass-panel-hover { transition: background-color 0.2s, border-color 0.2s; }
-.glass-panel-hover:hover { background: var(--color-surface-2); border-color: rgb(255 107 43 / 0.35); }
+.glass-panel-hover:hover { background: var(--color-surface-2); border-color: rgb(139 124 255 / 0.4); }
 .glass-card { background: var(--color-surface); border: 1px solid var(--color-line); }
 
 /* Scrollbars */
@@ -417,7 +439,7 @@ html .katex-display {
   padding: 8px 12px;
   background: rgb(255 255 255 / 0.03);
   border-radius: 0;
-  border-left: 2px solid rgb(255 107 43 / 0.6);
+  border-left: 2px solid rgb(139 124 255 / 0.6);
   overflow-x: auto;
   overflow-y: hidden;
 }
@@ -488,8 +510,8 @@ img[src^="data:image/svg+xml"] { min-width: 8rem; min-height: 3rem; }
 
 /* Animations */
 @keyframes pulseGlow {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 107, 43, 0.35); }
-  50% { box-shadow: 0 0 0 4px rgba(255, 107, 43, 0.12); }
+  0%, 100% { box-shadow: 0 0 0 0 rgba(139, 124, 255, 0.35); }
+  50% { box-shadow: 0 0 0 4px rgba(139, 124, 255, 0.12); }
 }
 
 .glow-orange {

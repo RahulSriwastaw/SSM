@@ -64,11 +64,11 @@ export default function SocialCommandCenter(props: Props) {
     <section className="card overflow-hidden flex flex-col h-[calc(100vh-12.5rem)] min-h-[560px]" aria-label="AI Command Center">
       <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5" aria-live="polite" aria-label="Command conversation">
         {!turns.length && <div className="max-w-2xl mx-auto pt-4 sm:pt-8">
-          <div className="flex items-center gap-3 mb-2"><span className="w-10 h-10 rounded-xl bg-accent/15 text-accent flex items-center justify-center"><Sparkles className="w-5 h-5" /></span><span className="badge badge-accent">Hindi + English · voice</span></div>
-          <h2 className="text-2xl font-display font-bold leading-tight">What would you like to publish?</h2>
+          <div className="flex items-center gap-3 mb-3"><span className="w-10 h-10 rounded-2xl aurora-bg text-on-accent flex items-center justify-center"><Sparkles className="w-5 h-5" /></span><span className="badge badge-accent">Hindi + English · voice</span></div>
+          <h2 className="text-3xl sm:text-4xl font-display font-semibold tracking-[-0.03em] leading-tight">What shall we <span className="font-serif-italic aurora-text text-[1.1em]">publish</span> today?</h2>
           <p className="text-sm text-ink-3 mt-2 leading-relaxed">Attach a video or transcript and describe what you need in your own words. AI prepares the caption, channels and time — you approve with one click.</p>
           {/* Titles only; the full instruction appears in the message box when a card is clicked. */}
-          <div className="flex flex-wrap gap-2 mt-6">{examples.map(({ icon: Icon, title, text }) => <button disabled={!!busy} key={title} onClick={() => { props.onInstruction(text); textarea.current?.focus(); }} className="panel h-10 px-3 text-[13px] font-semibold text-ink-2 hover:text-ink hover:border-accent/45 hover:bg-surface-2 transition-colors flex gap-2 items-center">
+          <div className="flex flex-wrap gap-2 mt-6">{examples.map(({ icon: Icon, title, text }) => <button disabled={!!busy} key={title} onClick={() => { props.onInstruction(text); textarea.current?.focus(); }} className="rounded-full border border-line bg-white/[0.045] backdrop-blur-xl h-10 px-4 text-[13px] font-medium text-ink-2 hover:text-ink hover:border-accent/50 transition-colors flex gap-2 items-center">
             <Icon className="w-4 h-4 text-accent shrink-0" />{title}
           </button>)}</div>
         </div>}
@@ -98,7 +98,7 @@ export default function SocialCommandCenter(props: Props) {
       </div>
       {/* Composer: always visible at the bottom; files can be dropped anywhere on it */}
       <div className="p-3 sm:p-4 border-t border-line bg-canvas/40" onDragOver={e => { e.preventDefault(); if (!busy) setDragging(true); }} onDragLeave={() => setDragging(false)} onDrop={e => { e.preventDefault(); setDragging(false); if (!busy) props.onFiles(e.dataTransfer.files); }}>
-        <form onSubmit={e => { e.preventDefault(); props.onSend(); }} className={`rounded-xl border bg-surface transition-colors ${dragging ? 'border-accent ring-2 ring-accent/25' : 'border-line-strong focus-within:border-accent'}`}>
+        <form onSubmit={e => { e.preventDefault(); props.onSend(); }} className={`rounded-3xl border bg-white/[0.05] backdrop-blur-xl transition-colors ${dragging ? 'border-accent ring-2 ring-accent/25' : 'border-line-strong focus-within:border-accent'}`}>
           {(asset || props.stagedVideoName || draft.transcript) && <div className="flex flex-wrap gap-2 px-3 pt-3">{(asset || props.stagedVideoName) && <span className="badge badge-info max-w-full"><Video className="w-3 h-3" /><span className="truncate max-w-60">{asset?.name || props.stagedVideoName}{!asset ? ' · ready to upload' : ''}</span><button type="button" aria-label="Remove attached video" disabled={!!busy} onClick={props.onRemoveVideo}><X className="w-3 h-3" /></button></span>}{draft.transcript && <span className="badge badge-neutral"><FileText className="w-3 h-3" />Transcript · {draft.transcript.length.toLocaleString()} chars</span>}</div>}
           <textarea ref={textarea} rows={2} aria-label="Message AI Command Center" className="w-full resize-none bg-transparent px-4 pt-3 pb-1 text-sm leading-relaxed text-ink placeholder:text-[#6B7385] outline-none" value={props.instruction} maxLength={3000} disabled={!!busy}
             onChange={e => props.onInstruction(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey || !e.shiftKey && !e.nativeEvent.isComposing && window.matchMedia('(pointer: fine)').matches)) { e.preventDefault(); if (!busy && props.instruction.trim()) props.onSend(); } }}

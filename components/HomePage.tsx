@@ -15,9 +15,9 @@ function ToolCard({ tool, onOpen }: { tool: ToolInfo; onOpen: (tool: ToolInfo) =
   const cat = categoryOf(tool);
   return (
     <motion.button variants={fadeUp} type="button" onClick={() => onOpen(tool)}
-      className="group card p-5 h-full w-full text-left flex flex-col transition-colors hover:border-accent/45 hover:bg-surface-2">
+      className={`group card p-6 h-full w-full text-left flex flex-col transition-all hover:border-accent/50 hover:bg-white/[0.07] hover:-translate-y-0.5 ${tool.id === 'social-manager' ? 'sm:col-span-2 lg:col-span-2 bg-gradient-to-br from-accent/[0.14] to-[#FF6FB5]/[0.10]' : ''}`}>
       <div className="flex items-start justify-between gap-3 mb-4">
-        <span className={`w-11 h-11 rounded-xl border flex items-center justify-center [&>svg]:w-5 [&>svg]:h-5 ${cat.tint}`}><tool.Icon /></span>
+        <span className={`w-11 h-11 rounded-2xl border flex items-center justify-center [&>svg]:w-5 [&>svg]:h-5 ${cat.tint}`}><tool.Icon /></span>
         <span className="badge badge-neutral">{tool.output}</span>
       </div>
       <h3 className="font-display text-base font-bold text-ink mb-1.5">{tool.title}</h3>
@@ -39,22 +39,26 @@ export default function HomePage({ userName, onOpenTool }: { userName?: string |
 
   return (
     <div className="min-h-screen bg-canvas text-ink relative overflow-hidden">
-      <div className="absolute -top-48 left-1/2 -translate-x-1/2 w-[1000px] h-[480px] rounded-full bg-accent/[0.06] blur-[120px] pointer-events-none" />
       <main className="app-container relative pt-24 pb-16">
-        {/* Greeting + search */}
-        <section className="max-w-3xl mx-auto text-center mb-10">
-          <p className="page-eyebrow mb-3">{greeting()}{first ? `, ${first}` : ''}</p>
-          <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight mb-3">What would you like to do today?</h1>
-          <p className="text-ink-3 mb-7">{TOOLS.length} tools for exam papers, documents and social media, all in one workspace.</p>
-          <label className="input-group h-12 px-4 max-w-xl mx-auto text-left">
-            <Search className="w-5 h-5 text-ink-3 shrink-0" />
-            <input autoFocus className="bg-transparent flex-1 outline-none text-[15px] text-ink placeholder:text-[#6B7385]" placeholder="Search tools: MCQ, PDF, Word, YouTube…"
+        {/* Hero: AI-first search */}
+        <section className="max-w-3xl mx-auto text-center mb-12 pt-6 sm:pt-10">
+          <span className="inline-flex items-center gap-2 rounded-full border border-line bg-white/[0.045] px-3.5 py-1.5 text-xs text-ink-2 mb-6">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />{greeting()}{first ? `, ${first}` : ''} · {TOOLS.length} tools ready
+          </span>
+          <h1 className="font-display text-4xl sm:text-6xl font-semibold tracking-[-0.035em] leading-[1.04] mb-4">
+            Say it once.<br /><span className="font-serif-italic aurora-text text-[1.08em]">Published everywhere.</span>
+          </h1>
+          <p className="text-ink-2 text-base sm:text-lg mb-8 max-w-xl mx-auto">Your AI workspace for social posts, exam papers and documents.</p>
+          <label className="input-group h-14 px-5 max-w-2xl mx-auto text-left rounded-2xl bg-white/[0.05] backdrop-blur-xl border-line-strong">
+            <Search className="w-5 h-5 text-accent shrink-0" />
+            <input autoFocus className="bg-transparent flex-1 outline-none text-[15px] text-ink placeholder:text-[#7C7C90]" placeholder="Search a tool: MCQ, PDF, Word, YouTube…"
               value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && matches[0]) onOpenTool(matches[0]); if (e.key === 'Escape') setQuery(''); }} aria-label="Search tools" />
             {query && <button type="button" className="btn btn-ghost btn-xs btn-icon" aria-label="Clear search" onClick={() => setQuery('')}><X /></button>}
+            <span className="hidden sm:inline text-[11px] text-ink-3 border border-line rounded-md px-1.5 py-0.5">Enter</span>
           </label>
-          <div className="flex flex-wrap justify-center gap-2 mt-4">
+          <div className="flex flex-wrap justify-center gap-2 mt-5">
             {TOOL_CATEGORIES.map(cat => (
-              <a key={cat.id} href={`#${cat.id}`} className={`badge h-7 px-3 border ${cat.tint}`} onClick={() => setQuery('')}>{cat.title}</a>
+              <a key={cat.id} href={`#${cat.id}`} className="rounded-full border border-line bg-white/[0.045] px-3.5 py-1.5 text-[13px] text-ink-2 hover:text-ink hover:border-line-strong transition-colors" onClick={() => setQuery('')}>{cat.title}</a>
             ))}
           </div>
         </section>
@@ -100,7 +104,7 @@ export default function HomePage({ userName, onOpenTool }: { userName?: string |
         )}
       </main>
       <footer className="app-container py-6 border-t border-line flex flex-wrap items-center justify-between gap-2 text-xs text-ink-3">
-        <span>Text<span className="text-accent">Extract</span> PRO</span>
+        <span>PostFlow<span className="aurora-text"> Studio</span> PRO</span>
         <span>Exam papers · Documents · Social media</span>
       </footer>
     </div>
