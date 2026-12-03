@@ -95,18 +95,18 @@ const LoginPage: React.FC = () => {
         <motion.div variants={itemVariants} className="flex flex-col items-center text-center mb-8">
           <motion.div
             whileHover={{ scale: 1.05, rotate: 4 }}
-            className="w-16 h-16 rounded-2xl bg-accent shadow-xl flex items-center justify-center mb-4"
+            className="w-16 h-16 rounded-2xl aurora-bg shadow-[0_10px_40px_rgb(139_124_255/0.45)] flex items-center justify-center mb-4"
           >
-            <Sparkles className="w-8 h-8 text-white" />
+            <Sparkles className="w-8 h-8 text-on-accent" />
           </motion.div>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight font-display text-white">
-            Text<span className="text-accent">Extract</span>{' '}
+            PostFlow<span className="aurora-text"> Studio</span>{' '}
             <span className="px-2 py-0.5 rounded-md text-[11px] font-bold uppercase tracking-widest bg-accent/15 text-accent-light border border-accent/30 align-middle">
               PRO
             </span>
           </h1>
           <p className="text-sm text-slate-400 mt-2 max-w-xs">
-            Sign in to unlock AI-powered document & MCQ digitization tools.
+            Sign in to your AI workspace for social posts, exam papers and documents.
           </p>
         </motion.div>
 

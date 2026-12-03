@@ -31,10 +31,10 @@ function ToolsMenu({ activeTool, onOpen }: { activeTool: NavTool; onOpen: (tool:
   return (
     <div className="relative" ref={ref}>
       <button type="button" className={`btn btn-sm ${open ? 'btn-secondary' : 'btn-ghost'}`} aria-expanded={open} aria-haspopup="menu" onClick={() => setOpen(v => !v)}>
-        <LayoutGrid /><span>Tools</span><ChevronDown className={`transition-transform ${open ? 'rotate-180' : ''}`} />
+        <LayoutGrid /><span className="hidden sm:inline">Tools</span><ChevronDown className={`hidden sm:block transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && (
-        <div role="menu" className="absolute left-0 top-full mt-3 w-[min(92vw,760px)] card bg-[#0F0F17]/95 p-3 shadow-[var(--shadow-popover)] grid sm:grid-cols-3 gap-3">
+        <div role="menu" className="fixed sm:absolute left-3 right-3 sm:left-0 sm:right-auto top-16 sm:top-full sm:mt-3 sm:w-[min(92vw,760px)] max-h-[calc(100vh-5rem)] overflow-y-auto card bg-[#0F0F17]/95 p-3 shadow-[var(--shadow-popover)] grid sm:grid-cols-3 gap-3">
           {TOOL_CATEGORIES.map(cat => (
             <div key={cat.id} className="min-w-0">
               <p className="px-2 pt-1 pb-2 text-[11px] font-semibold uppercase tracking-wider text-ink-3">{cat.title}</p>
@@ -109,7 +109,7 @@ const Navbar: React.FC<NavbarProps> = ({
     <>
       <nav className="fixed top-2 left-0 right-0 mx-auto w-[calc(100%-1.5rem)] max-w-[1400px] z-50 rounded-full bg-[#0B0B12]/70 backdrop-blur-xl border border-line shadow-[0_8px_30px_rgb(0_0_0/0.35)]">
         <div className="px-3 sm:px-4">
-          <div className="flex justify-between items-center h-11 gap-3">
+          <div className="flex justify-between items-center h-11 gap-1.5 sm:gap-3">
             {/* Logo & Brand */}
             <button
               type="button"
@@ -136,7 +136,7 @@ const Navbar: React.FC<NavbarProps> = ({
               </button>
               <ToolsMenu activeTool={activeTool} onOpen={openTool} />
               {current && (
-                <span className="flex items-center gap-1.5 min-w-0 text-[13px] font-semibold text-ink">
+                <span className="hidden sm:flex items-center gap-1.5 min-w-0 text-[13px] font-semibold text-ink">
                   <ChevronRight className="w-4 h-4 text-ink-3 shrink-0" />
                   <current.Icon className="w-4 h-4 text-accent shrink-0" />
                   <span className="truncate hidden md:inline">{current.title}</span>
@@ -145,7 +145,7 @@ const Navbar: React.FC<NavbarProps> = ({
             </div>
 
             {/* Status & utilities */}
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
               {bridgeStatus.connected ? (
                 <button
                   type="button"
@@ -165,7 +165,7 @@ const Navbar: React.FC<NavbarProps> = ({
                   className="btn btn-secondary btn-sm"
                 >
                   <Zap className="text-accent" />
-                  <span className="hidden lg:inline">Connect Bridge</span><span className="lg:hidden">Bridge</span>
+                  <span className="hidden lg:inline">Connect Bridge</span><span className="hidden sm:inline lg:hidden">Bridge</span>
                 </button>
               )}
 
@@ -220,7 +220,7 @@ function UsageIndicator() {
     const low = tokens > 0 && left / tokens <= 0.2;
     const days = expiresAt ? Math.ceil((Date.parse(expiresAt) - Date.now()) / 86400000) : null;
     return (
-      <div className="flex items-center gap-1.5 h-8 text-[11px] text-ink-2 px-2 rounded-lg bg-surface-2 border border-line whitespace-nowrap"
+      <div className="flex items-center gap-1.5 h-8 text-[11px] text-ink-2 px-2 rounded-full bg-white/[0.05] border border-line whitespace-nowrap"
         title={`${name} plan: ${formatPlanTokens(used)} of ${formatPlanTokens(tokens)} tokens used${expiresAt ? `, valid till ${new Date(expiresAt).toLocaleDateString()}` : ''}`}>
         <Coins size={13} className={low ? 'text-orange-400' : 'text-accent'} />
         <span className={low ? 'text-orange-400 font-bold' : 'font-bold'}>

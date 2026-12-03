@@ -97,6 +97,23 @@ body::before {
     radial-gradient(480px 480px at 104% 12%, rgb(255 111 181 / 0.22), transparent 70%),
     radial-gradient(460px 460px at 40% 108%, rgb(56 189 248 / 0.14), transparent 70%);
 }
+/* Phones & tablets: no sideways scroll, no iOS zoom on focus, finger-sized buttons */
+html, body { overflow-x: clip; }
+@media (max-width: 640px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea { font-size: 16px !important; }
+  .app-container { padding-left: 12px; padding-right: 12px; }
+  .modal-backdrop { padding: 8px; align-items: flex-end; }
+  .modal { max-height: calc(100dvh - 16px); border-radius: 20px; }
+  .modal-body { padding: 16px; }
+}
+@media (pointer: coarse) {
+  .btn { min-height: 40px; }
+  .btn-sm { min-height: 36px; }
+  .btn-xs { min-height: 32px; }
+  .btn-icon { min-width: 40px; }
+  .btn-icon.btn-sm { min-width: 36px; }
+}
+
 /* Page wrappers must not hide the aurora glow behind them */
 .min-h-screen.bg-canvas { background-color: transparent; }
 .aurora-text { background: linear-gradient(90deg, var(--color-accent), var(--color-aurora-pink)); -webkit-background-clip: text; background-clip: text; color: transparent; }

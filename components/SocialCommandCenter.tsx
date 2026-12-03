@@ -92,7 +92,7 @@ export default function SocialCommandCenter(props: Props) {
   useEffect(() => { const el = textarea.current; if (el) { el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, 220)}px`; } }, [props.instruction]);
 
   return <div className="grid xl:grid-cols-[minmax(0,1fr)_300px] gap-6 items-start">
-    <section className="rounded-[28px] border border-line bg-white/[0.025] backdrop-blur-xl overflow-hidden flex flex-col h-[calc(100vh-11rem)] min-h-[560px]" aria-label="AI Command Center">
+    <section className="rounded-[28px] border border-line bg-white/[0.025] backdrop-blur-xl overflow-hidden flex flex-col h-[calc(100dvh-14rem)] lg:h-[calc(100dvh-11rem)] min-h-[480px] sm:min-h-[560px]" aria-label="AI Command Center">
       <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5" aria-live="polite" aria-label="Command conversation">
         {!turns.length && <div className="max-w-2xl mx-auto pt-6 sm:pt-16 text-center flex flex-col items-center [&_.flex-wrap]:justify-center">
           <div className="flex items-center gap-3 mb-3"><span className="w-10 h-10 rounded-2xl aurora-bg text-on-accent flex items-center justify-center"><Sparkles className="w-5 h-5" /></span><span className="badge badge-accent">Hindi + English · voice</span></div>
