@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Activity, ArrowUp, CalendarClock, CheckCircle2, FileText, Layers, Link2, Loader2, Mic, Paperclip, Send, Settings2, Sparkles, Video, X } from 'lucide-react';
+import { Activity, ArrowUp, CalendarClock, Check, ChevronDown, CheckCircle2, FileText, Layers, Link2, Loader2, Mic, Paperclip, Send, Settings2, Sparkles, Video, X } from 'lucide-react';
 import PlatformIcon from './PlatformIcon';
 import ThumbnailPicker from './ThumbnailPicker';
 import YouTubeTags from './YouTubeTags';
@@ -32,6 +32,37 @@ interface Props {
   onGenerateVariants?: () => void;
   onThumbnail?: (id: string | null) => void;
 }
+/** Model pill: a dot shows the chosen model is ready; the menu lists every model, models without a server key are disabled. */
+function ModelPicker({ value, options, disabled, onChange }: { value: string; options: AiModelOption[]; disabled: boolean; onChange: (id: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const down = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false); };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('mousedown', down); document.addEventListener('keydown', key);
+    return () => { document.removeEventListener('mousedown', down); document.removeEventListener('keydown', key); };
+  }, [open]);
+  const current = options.find(o => o.id === value) || options[0];
+  const short = (label: string) => label.replace(/\s*\(.*\)$/, '');
+  return <div className="relative" ref={box}>
+    <button type="button" aria-haspopup="listbox" aria-expanded={open} aria-label={`AI model: ${current?.label}`} disabled={disabled} onClick={() => setOpen(v => !v)}
+      className="h-[38px] pl-3 pr-2.5 rounded-full border border-white/[0.12] bg-white/[0.04] text-ink-2 hover:text-ink hover:bg-white/[0.08] flex items-center gap-2 text-[13px] font-medium transition-colors disabled:opacity-45">
+      <span className={`w-2 h-2 rounded-full ${current?.available ? 'bg-emerald-400' : 'bg-ink-3'}`} />{current ? short(current.label) : 'Model'}<ChevronDown className={`w-3.5 h-3.5 transition-transform ${open ? 'rotate-180' : ''}`} />
+    </button>
+    {open && <div role="listbox" aria-label="AI model" className="absolute bottom-full left-0 mb-2 z-30 w-64 rounded-2xl border border-line-strong bg-[#12121B]/95 backdrop-blur-xl p-1.5 shadow-[var(--shadow-popover)]">
+      <p className="px-2.5 pt-1.5 pb-2 text-[11px] font-semibold uppercase tracking-wider text-ink-3">AI model</p>
+      {options.map(o => <button key={o.id} type="button" role="option" aria-selected={o.id === value} disabled={!o.available}
+        onClick={() => { onChange(o.id); setOpen(false); }}
+        className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left text-[13px] transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${o.id === value ? 'bg-white/[0.08] text-ink' : 'text-ink-2 hover:bg-white/[0.06] hover:text-ink'}`}>
+        <span className={`w-2 h-2 rounded-full shrink-0 ${o.available ? 'bg-emerald-400' : 'bg-ink-3'}`} />
+        <span className="flex-1 min-w-0 truncate">{o.label}</span>
+        {!o.available ? <span className="text-[11px] text-ink-3">no key</span> : o.id === value ? <Check className="w-4 h-4 text-accent" /> : null}
+      </button>)}
+    </div>}
+  </div>;
+}
+
 export default function SocialCommandCenter(props: Props) {
   const { data, draft, busy, turns, plan } = props;
   const end = useRef<HTMLDivElement>(null);
@@ -98,21 +129,18 @@ export default function SocialCommandCenter(props: Props) {
       </div>
       {/* Composer: always visible at the bottom; files can be dropped anywhere on it */}
       <div className="p-3 sm:p-5 max-w-3xl w-full mx-auto" onDragOver={e => { e.preventDefault(); if (!busy) setDragging(true); }} onDragLeave={() => setDragging(false)} onDrop={e => { e.preventDefault(); setDragging(false); if (!busy) props.onFiles(e.dataTransfer.files); }}>
-        <form onSubmit={e => { e.preventDefault(); props.onSend(); }} className={`rounded-3xl border bg-white/[0.05] backdrop-blur-xl transition-colors ${dragging ? 'border-accent ring-2 ring-accent/25' : 'border-line-strong focus-within:border-accent'}`}>
+        <form onSubmit={e => { e.preventDefault(); props.onSend(); }} className={`rounded-3xl border bg-white/[0.05] backdrop-blur-xl transition-colors ${dragging ? 'border-accent ring-2 ring-accent/25' : 'border-line-strong focus-within:border-accent/60 focus-within:shadow-[0_0_0_4px_rgb(139_124_255/0.12)]'}`}>
           {(asset || props.stagedVideoName || draft.transcript) && <div className="flex flex-wrap gap-2 px-3 pt-3">{(asset || props.stagedVideoName) && <span className="badge badge-info max-w-full"><Video className="w-3 h-3" /><span className="truncate max-w-60">{asset?.name || props.stagedVideoName}{!asset ? ' · ready to upload' : ''}</span><button type="button" aria-label="Remove attached video" disabled={!!busy} onClick={props.onRemoveVideo}><X className="w-3 h-3" /></button></span>}{draft.transcript && <span className="badge badge-neutral"><FileText className="w-3 h-3" />Transcript · {draft.transcript.length.toLocaleString()} chars</span>}</div>}
-          <textarea ref={textarea} rows={2} aria-label="Message AI Command Center" className="w-full resize-none bg-transparent px-4 pt-3 pb-1 text-sm leading-relaxed text-ink placeholder:text-[#6B7385] outline-none" value={props.instruction} maxLength={3000} disabled={!!busy}
+          <textarea ref={textarea} rows={3} aria-label="Message AI Command Center" className="w-full resize-none bg-transparent px-5 pt-4 pb-1 text-[15px] leading-relaxed text-ink placeholder:text-[#7C7C90] outline-none" value={props.instruction} maxLength={3000} disabled={!!busy}
             onChange={e => props.onInstruction(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey || !e.shiftKey && !e.nativeEvent.isComposing && window.matchMedia('(pointer: fine)').matches)) { e.preventDefault(); if (!busy && props.instruction.trim()) props.onSend(); } }}
             placeholder={dragging ? 'Drop video or transcript files here…' : 'e.g. Post this video on all my Facebook pages tomorrow at 7 PM with a Hindi caption and hashtags…'} />
-          <div className="flex items-center gap-1.5 px-2 pb-2">
+          <div className="flex flex-wrap items-center gap-2 px-3 pb-3 pt-1">
             <input ref={fileInput} className="sr-only" type="file" multiple accept="video/mp4,.mp4,.txt,.srt,.vtt,.md" disabled={!!busy} onChange={e => { props.onFiles(e.target.files); e.target.value = ''; }} />
-            <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={() => fileInput.current?.click()} title="Attach MP4 (up to 2 GB) or TXT / SRT / VTT / MD"><Paperclip className="w-4 h-4" /><span className="hidden sm:inline">Attach</span></button>
-            <button type="button" className={`btn btn-ghost btn-sm ${props.voice ? 'text-danger' : ''}`} disabled={!!busy || !props.voiceSupported} title={props.voiceSupported ? 'Speak a Hindi command' : 'Voice input is not supported by this browser'} onClick={props.onVoice}><Mic className="w-4 h-4" /><span className="hidden sm:inline">{props.voice ? 'Stop' : 'Voice'}</span></button>
-            {!!props.aiModels?.length && props.onAiModel && <label className="flex items-center gap-1 text-xs text-ink-3" title="AI model used for this conversation"><Sparkles className="w-3.5 h-3.5 text-accent" /><span className="sr-only">AI model</span>
-              <select aria-label="AI model" className="select h-8 py-0 text-xs w-auto max-w-44" disabled={!!busy} value={props.aiModel || 'auto'} onChange={e => props.onAiModel!(e.target.value)}>
-                {props.aiModels.map(o => <option key={o.id} value={o.id} disabled={!o.available}>{o.label}{o.available ? '' : ' — no key'}</option>)}
-              </select></label>}
-            <span className="text-[11px] text-ink-3 ml-1 hidden lg:inline">{props.voice ? 'Listening in Hindi…' : 'Enter to send · Shift+Enter for a new line'}</span>
-            <button className="btn btn-primary btn-icon ml-auto !w-11 !h-11 !rounded-2xl" disabled={!!busy || !props.instruction.trim() || props.voice} aria-label="Send command" title="Send"><ArrowUp className="!w-5 !h-5" /></button>
+            <button type="button" className="h-[38px] px-3.5 rounded-full border border-white/[0.12] bg-white/[0.04] text-ink-2 hover:text-ink hover:bg-white/[0.08] flex items-center gap-1.5 text-[13px] font-medium transition-colors disabled:opacity-45" disabled={!!busy} onClick={() => fileInput.current?.click()} title="Attach MP4 (up to 2 GB) or TXT / SRT / VTT / MD"><Paperclip className="w-4 h-4" />Attach</button>
+            <button type="button" aria-label={props.voice ? 'Stop voice' : 'Voice'} className={`w-[38px] h-[38px] rounded-full border flex items-center justify-center transition-colors disabled:opacity-45 ${props.voice ? 'border-danger/50 bg-danger/15 text-danger' : 'border-white/[0.12] bg-white/[0.04] text-ink-2 hover:text-ink hover:bg-white/[0.08]'}`} disabled={!!busy || !props.voiceSupported} title={props.voiceSupported ? 'Speak a Hindi command' : 'Voice input is not supported by this browser'} onClick={props.onVoice}><Mic className="w-4 h-4" /></button>
+            {!!props.aiModels?.length && props.onAiModel && <ModelPicker value={props.aiModel || 'auto'} options={props.aiModels} disabled={!!busy} onChange={props.onAiModel} />}
+            {props.voice && <span className="text-[12px] text-danger ml-1">Listening in Hindi…</span>}
+            <button className="ml-auto w-[46px] h-[46px] rounded-2xl aurora-bg text-on-accent flex items-center justify-center shadow-[0_8px_24px_rgb(139_124_255/0.35)] transition hover:brightness-110 disabled:opacity-40 disabled:shadow-none" disabled={!!busy || !props.instruction.trim() || props.voice} aria-label="Send command" title="Send (Enter)"><ArrowUp className="w-5 h-5" /></button>
           </div>
         </form>
       </div>
@@ -129,9 +157,20 @@ export default function SocialCommandCenter(props: Props) {
           <div><p className="field-label">When</p><p className="text-xs text-ink-2 flex items-center gap-1.5"><CalendarClock className="w-3.5 h-3.5" />{draft.scheduled_at ? new Date(draft.scheduled_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'As soon as approved'}{draft.variants && Object.values(draft.variants).some(v => v.scheduled_at) ? ' · per-account times' : ''}</p></div>
           {plan?.blockers?.map((b, i) => <p key={i} className="text-xs text-warning">{b}</p>)}
           <div className="space-y-2 pt-1"><button className="btn btn-primary w-full" disabled={!!busy || !canRun} onClick={props.onReview}><CheckCircle2 className="w-4 h-4" />{draft.scheduled_at ? 'Approve & schedule' : 'Approve & publish'}</button><button className="btn btn-secondary btn-sm w-full" disabled={!!busy || !data.setup.database} onClick={props.onSave}>Save as draft</button></div>
-        </div> : <div className="p-4"><p className="text-xs text-ink-3 leading-relaxed">The caption, channels and time that AI prepares will appear here. You can change them anytime in the Post editor.</p>
-          <div className="mt-4 space-y-1.5 text-xs text-ink-3"><p className="flex items-center gap-2"><Link2 className="w-3.5 h-3.5" />{accounts.length} connected channel{accounts.length === 1 ? '' : 's'}</p></div>
-          <div className="mt-4 grid grid-cols-2 gap-2"><button className="btn btn-secondary btn-sm" onClick={props.onAccounts}><Link2 />Accounts</button><button className="btn btn-secondary btn-sm" onClick={props.onQueue}><CalendarClock />Activity</button></div>
+        </div> : <div className="p-4 space-y-4">
+          {(() => {
+            const steps: [string, boolean, string][] = [['Write content', false, ''], ['Add video', !!(asset || props.stagedVideoName), '(optional)'], ['Choose channels', selected.length > 0, `${selected.length} / ${accounts.length}`], ['Pick a time', !!draft.scheduled_at, '']];
+            const done = steps.filter(s => s[1]).length;
+            return <>
+              <div className="flex items-center justify-between text-xs text-ink-3"><span>Progress</span><span>{done} / 4</span></div>
+              <div className="h-1 rounded-full bg-white/10"><div className="h-1 rounded-full aurora-bg transition-all" style={{ width: `${Math.max(6, done * 25)}%` }} /></div>
+              <ol className="space-y-3">{steps.map(([label, ok, note]) => <li key={label} className="flex items-center gap-2.5 text-sm text-ink-2">
+                <span className={`w-5 h-5 rounded-full shrink-0 flex items-center justify-center ${ok ? 'aurora-bg text-on-accent' : 'border-[1.5px] border-white/25'}`}>{ok && <Check className="w-3 h-3" />}</span>{label}{note && <span className="text-ink-3">{note}</span>}
+              </li>)}</ol>
+            </>;
+          })()}
+          <button className="w-full h-11 rounded-2xl border border-line bg-white/[0.05] text-ink-3 font-semibold text-sm" disabled>Approve &amp; publish</button>
+          <div className="grid grid-cols-2 gap-2"><button className="btn btn-secondary btn-sm" onClick={props.onAccounts}><Link2 />Accounts</button><button className="btn btn-secondary btn-sm" onClick={props.onQueue}><CalendarClock />Activity</button></div>
         </div>}
       </section>
     </aside>
