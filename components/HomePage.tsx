@@ -32,11 +32,11 @@ function ToolCard({ tool, onOpen }: { tool: ToolInfo; onOpen: (tool: ToolInfo) =
 const BENTO = ['social-manager', 'mcq-extractor', 'csv-converter', 'text-converter', 'design-studio', 'qa-stitcher', 'pdf-splitter'];
 const CATEGORY_LABEL: Record<string, string> = { exam: 'text-amber-300', documents: 'text-sky-300', social: 'text-accent-light' };
 
-function BentoTile({ tool, size, onOpen }: { tool: ToolInfo; size: 'hero' | 'large' | 'small'; onOpen: (tool: ToolInfo) => void }) {
+function BentoTile({ tool, size, wide, fullOnPhone, onOpen }: { tool: ToolInfo; size: 'hero' | 'large' | 'small'; wide?: boolean; fullOnPhone?: boolean; onOpen: (tool: ToolInfo) => void }) {
   const cat = categoryOf(tool);
   if (size === 'small') return (
     <motion.button variants={fadeUp} type="button" onClick={() => onOpen(tool)}
-      className="group card p-5 col-span-1 lg:col-span-3 text-left flex flex-col gap-2 min-h-[150px] transition-all hover:border-accent/50 hover:bg-white/[0.07] hover:-translate-y-0.5">
+      className={`group card p-5 text-left flex flex-col gap-2 min-h-[150px] transition-all hover:border-accent/50 hover:bg-white/[0.07] hover:-translate-y-0.5 ${fullOnPhone ? 'col-span-2' : 'col-span-1'} ${wide ? 'lg:col-span-6' : 'lg:col-span-4'}`}>
       <span className={`[&>svg]:w-5 [&>svg]:h-5 ${CATEGORY_LABEL[tool.category]}`}><tool.Icon /></span>
       <span className="mt-auto font-semibold text-ink">{tool.title}</span>
       <span className="text-[13px] text-ink-3 leading-snug line-clamp-2">{tool.desc}</span>
@@ -117,7 +117,7 @@ export default function HomePage({ userName, onOpenTool }: { userName?: string |
             {/* Bento: the two main tools large, the rest as compact tiles */}
             <motion.section variants={stagger} initial="hidden" animate="visible" aria-label="All tools" className="grid grid-cols-2 lg:grid-cols-12 gap-3.5">
               {BENTO.map(id => TOOLS.find(t => t.id === id)).filter((t): t is ToolInfo => !!t).map((tool, i) => (
-                <BentoTile key={tool.id} tool={tool} size={i === 0 ? 'hero' : i === 1 ? 'large' : 'small'} onOpen={onOpenTool} />
+                <BentoTile key={tool.id} tool={tool} size={i === 0 ? 'hero' : i === 1 ? 'large' : 'small'} wide={i >= 5} fullOnPhone={i === 6} onOpen={onOpenTool} />
               ))}
             </motion.section>
           </>
